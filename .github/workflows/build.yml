@@ -64,15 +64,15 @@ jobs:
         if: runner.os == 'macOS'
         shell: bash
         run: |
-          app="src-tauri/target/${{ matrix.target }}/release/bundle/macos/Annotate.app"
+          app="src-tauri/target/${{ matrix.target }}/release/bundle/macos/Anno.app"
           ditto -c -k --sequesterRsrc --keepParent "$app" Annotate-macOS-ARM64.zip
           bash scripts/package-macos-dmg.sh "$app" Annotate-macOS-ARM64.dmg
       - name: Collect macOS updater files
         if: runner.os == 'macOS'
         shell: bash
         run: |
-          cp "src-tauri/target/${{ matrix.target }}/release/bundle/macos/Annotate.app.tar.gz" Annotate-macOS-ARM64.app.tar.gz
-          cp "src-tauri/target/${{ matrix.target }}/release/bundle/macos/Annotate.app.tar.gz.sig" Annotate-macOS-ARM64.app.tar.gz.sig
+          cp "src-tauri/target/${{ matrix.target }}/release/bundle/macos/Anno.app.tar.gz" Annotate-macOS-ARM64.app.tar.gz
+          cp "src-tauri/target/${{ matrix.target }}/release/bundle/macos/Anno.app.tar.gz.sig" Annotate-macOS-ARM64.app.tar.gz.sig
       - name: Build Windows x64 app
         if: runner.os == 'Windows'
         env:
@@ -127,7 +127,7 @@ jobs:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
           python3 scripts/create-update-manifest.py dist "$GH_REPO" "$RELEASE_TAG"
-          gh release create "$RELEASE_TAG" dist/* --title "Annotate $RELEASE_TAG" --generate-notes --verify-tag
+          gh release create "$RELEASE_TAG" dist/* --title "Anno $RELEASE_TAG" --generate-notes --verify-tag
 
   add-macos-dmg:
     if: github.event_name == 'workflow_dispatch' && inputs.dmg_release_tag != ''
@@ -146,5 +146,10 @@ jobs:
           fi
           gh release download "$RELEASE_TAG" --pattern Annotate-macOS-ARM64.zip
           ditto -x -k Annotate-macOS-ARM64.zip release-app
-          bash scripts/package-macos-dmg.sh release-app/Annotate.app Annotate-macOS-ARM64.dmg
+          apps=(release-app/*.app)
+          if [[ ${#apps[@]} -ne 1 || ! -d "${apps[0]}/Contents/MacOS" ]]; then
+            echo "Expected one macOS app in the release ZIP" >&2
+            exit 1
+          fi
+          bash scripts/package-macos-dmg.sh "${apps[0]}" Annotate-macOS-ARM64.dmg
           gh release upload "$RELEASE_TAG" Annotate-macOS-ARM64.dmg

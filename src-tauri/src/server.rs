@@ -246,7 +246,7 @@ pub fn spawn_flask(app_dir: &PathBuf, port: u16) -> Result<std::process::Child, 
 }
 
 /// 获取应用资源目录
-/// 打包后: Annotate.app/Contents/Resources/resources/  (包含 python/ 和 app/)
+/// 打包后: Anno.app/Contents/Resources/resources/  (包含 python/ 和 app/)
 /// 开发时: 项目根目录 (包含 app.py)
 pub fn get_app_dir(app: &tauri::AppHandle) -> PathBuf {
     crate::log_to_file("=== get_app_dir called ===");
