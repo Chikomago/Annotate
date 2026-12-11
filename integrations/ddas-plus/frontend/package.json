@@ -1,0 +1,17 @@
+{
+  "name": "anno-ddas-plus",
+  "private": true,
+  "version": "2.1.10",
+  "type": "module",
+  "scripts": {
+    "build": "vite build --outDir ../../../assets/ddas-plus --emptyOutDir"
+  },
+  "dependencies": {
+    "react": "19.2.4",
+    "react-dom": "19.2.4",
+    "lucide-react": "0.576.0"
+  },
+  "devDependencies": {
+    "vite": "7.3.1"
+  }
+}

@@ -66,9 +66,39 @@ class ProjectManager {
         ]);
     }
 
+    async _workspaceAsset(kind, id, method = 'GET', body, importOnly = false) {
+        const workspace = globalThis.AnnoRecords;
+        if (!workspace?.active) return null;
+        try {
+            const response = await workspace.asset(kind, id, method, body, importOnly);
+            if (response && !response.ok && response.status !== 404) throw new Error('无法写入数据目录');
+            return response;
+        } catch (error) {
+            console.error('标注数据访问失败', error);
+            return null;
+        }
+    }
+
+    async migrateWorkspaceAssets() {
+        if (!globalThis.AnnoRecords?.active || !await this.waitForDB() || !this.db) return;
+        for (const store of [this.imageStoreName, this.deepSceneStoreName]) {
+            const ids = await new Promise(resolve => {
+                const request = this.db.transaction(store).objectStore(store).getAllKeys();
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => resolve([]);
+            });
+            for (const id of ids) {
+                if (store === this.deepSceneStoreName) await this.loadDeepScene(id);
+                else if (id.startsWith('rich_')) await this.loadRichImage(id);
+                else await this._loadImageFromIndexedDB(id);
+            }
+        }
+    }
+
     async saveRichImage(blob) {
-        if (!await this.waitForDB() || !this.db) return null;
         const id = `rich_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+        if ((await this._workspaceAsset('rich-images', id, 'PUT', blob))?.ok) return id;
+        if (!await this.waitForDB() || !this.db) return null;
         return new Promise(resolve => {
             try {
                 const tx = this.db.transaction([this.imageStoreName], 'readwrite');
@@ -81,12 +111,18 @@ class ProjectManager {
     }
 
     async loadRichImage(id) {
+        const stored = await this._workspaceAsset('rich-images', id);
+        if (stored?.ok) return stored.blob();
         if (!await this.waitForDB() || !this.db) return null;
         return new Promise(resolve => {
             try {
                 const request = this.db.transaction([this.imageStoreName], 'readonly')
                     .objectStore(this.imageStoreName).get(id);
-                request.onsuccess = () => resolve(request.result?.blob || null);
+                request.onsuccess = async () => {
+                    const value = request.result?.blob || null;
+                    if (stored?.status === 404 && value) await this._workspaceAsset('rich-images', id, 'PUT', value, true);
+                    resolve(value);
+                };
                 request.onerror = () => resolve(null);
             } catch (_) { resolve(null); }
         });
@@ -94,6 +130,9 @@ class ProjectManager {
 
     /** Deep canvas scenes include image data and live in IndexedDB. */
     async saveDeepScene(projectId, scene) {
+        if (globalThis.AnnoRecords?.active) {
+            return !!(await this._workspaceAsset('scenes', projectId, 'PUT', JSON.stringify(scene)))?.ok;
+        }
         if (!await this.waitForDB() || !this.db) return false;
         return new Promise(resolve => {
             try {
@@ -107,19 +146,26 @@ class ProjectManager {
     }
 
     async loadDeepScene(projectId) {
+        const stored = await this._workspaceAsset('scenes', projectId);
+        if (stored?.ok) return stored.json();
         if (!await this.waitForDB() || !this.db) return null;
         return new Promise(resolve => {
             try {
                 const request = this.db.transaction([this.deepSceneStoreName], 'readonly')
                     .objectStore(this.deepSceneStoreName).get(projectId);
-                request.onsuccess = () => resolve(request.result?.scene || null);
+                request.onsuccess = async () => {
+                    const value = request.result?.scene || null;
+                    if (stored?.status === 404 && value) await this._workspaceAsset('scenes', projectId, 'PUT', JSON.stringify(value), true);
+                    resolve(value);
+                };
                 request.onerror = () => resolve(null);
             } catch (_) { resolve(null); }
         });
     }
 
     async deleteDeepScene(projectId) {
-        if (!await this.waitForDB() || !this.db) return false;
+        const disk = await this._workspaceAsset('scenes', projectId, 'DELETE');
+        if (!await this.waitForDB() || !this.db) return !!disk?.ok;
         return new Promise(resolve => {
             try {
                 const transaction = this.db.transaction([this.deepSceneStoreName], 'readwrite');
@@ -139,6 +185,7 @@ class ProjectManager {
      * @private
      */
     async _saveImageToIndexedDB(projectId, imageData) {
+        if ((await this._workspaceAsset('legacy-images', projectId, 'PUT', imageData))?.ok) return true;
         await this.waitForDB();
         
         if (!this.db) {
@@ -166,6 +213,8 @@ class ProjectManager {
      * @private
      */
     async _loadImageFromIndexedDB(projectId) {
+        const stored = await this._workspaceAsset('legacy-images', projectId);
+        if (stored?.ok) return stored.text();
         await this.waitForDB();
         
         if (!this.db) return null;
@@ -176,8 +225,10 @@ class ProjectManager {
                 const store = transaction.objectStore(this.imageStoreName);
                 const request = store.get(projectId);
                 
-                request.onsuccess = () => {
-                    resolve(request.result?.imageData || null);
+                request.onsuccess = async () => {
+                    const value = request.result?.imageData || null;
+                    if (stored?.status === 404 && value) await this._workspaceAsset('legacy-images', projectId, 'PUT', value, true);
+                    resolve(value);
                 };
                 request.onerror = () => {
                     resolve(null);
@@ -195,10 +246,11 @@ class ProjectManager {
      * @private
      */
     async _deleteImageFromIndexedDB(projectId) {
+        const disk = await this._workspaceAsset('legacy-images', projectId, 'DELETE');
         await this.waitForDB();
         
         if (!this.db) {
-            return false;
+            return !!disk?.ok;
         }
         
         return new Promise((resolve) => {
@@ -282,11 +334,38 @@ class ProjectManager {
             projects[project.id] = projectToSave;
 
             // 保存回LocalStorage
-            localStorage.setItem(this.storageKey, JSON.stringify(projects));
+            (globalThis.AnnoRecords || localStorage).setItem(this.storageKey, JSON.stringify(projects));
 
             return true;
         } catch (e) {
             console.error('项目保存失败:', e);
+            return false;
+        }
+    }
+
+    saveBusinessTaskLinks(businessId, taskIds) {
+        const projects = this._getProjectsFromStorage();
+        const selected = new Set(taskIds);
+        for (const id of selected) {
+            const task = Object.hasOwn(projects, id) ? projects[id] : null;
+            if (!task || (task.businessProjectId && task.businessProjectId !== businessId)) return false;
+        }
+        const now = new Date().toISOString();
+        for (const task of Object.values(projects)) {
+            if (selected.has(task.id) && task.businessProjectId !== businessId) {
+                task.businessProjectId = businessId;
+                task.taskStatus = task.taskStatus || 'active';
+                task.updatedAt = now;
+            } else if (task.businessProjectId === businessId && !selected.has(task.id)) {
+                delete task.businessProjectId;
+                task.updatedAt = now;
+            }
+        }
+        try {
+            (globalThis.AnnoRecords || localStorage).setItem(this.storageKey, JSON.stringify(projects));
+            return true;
+        } catch (error) {
+            console.error('保存制版任务关联失败', error);
             return false;
         }
     }
@@ -318,7 +397,7 @@ class ProjectManager {
             projectToSave.imageInIndexedDB = !!project.imageInIndexedDB;
             
             projects[project.id] = projectToSave;
-            localStorage.setItem(this.storageKey, JSON.stringify(projects));
+            (globalThis.AnnoRecords || localStorage).setItem(this.storageKey, JSON.stringify(projects));
             
             return true;
         } catch (e) {
@@ -386,19 +465,11 @@ class ProjectManager {
             }
         }
         
-        // 如果图像在 IndexedDB 中，加载它
         if (project.imageInIndexedDB) {
-            // 等待 IndexedDB 初始化完成
-            const dbReady = await this.waitForDB();
-            
-            if (dbReady && this.db) {
-                const imageData = await this._loadImageFromIndexedDB(projectId);
-                if (imageData) {
-                    project.imageData = imageData;
-                }
-            }
+            const imageData = await this._loadImageFromIndexedDB(projectId);
+            if (imageData) project.imageData = imageData;
         }
-        
+
         return project;
     }
 
@@ -441,7 +512,7 @@ class ProjectManager {
 
             const imageOnServer = projects[projectId].imageOnServer;
             delete projects[projectId];
-            localStorage.setItem(this.storageKey, JSON.stringify(projects));
+            (globalThis.AnnoRecords || localStorage).setItem(this.storageKey, JSON.stringify(projects));
             
             // 同时删除 IndexedDB 中的图像
             this._deleteImageFromIndexedDB(projectId);
@@ -545,7 +616,7 @@ class ProjectManager {
      * @private
      */
     _getProjectsFromStorage() {
-        const data = localStorage.getItem(this.storageKey);
+        const data = (globalThis.AnnoRecords || localStorage).getItem(this.storageKey);
         if (!data) {
             return {};
         }
@@ -571,7 +642,7 @@ class ProjectManager {
             if (!project) return false;
             
             const historyKey = `project_history_${projectId}`;
-            const historyData = localStorage.getItem(historyKey);
+            const historyData = (globalThis.AnnoRecords || localStorage).getItem(historyKey);
             let history = [];
             
             if (historyData) {
@@ -602,7 +673,7 @@ class ProjectManager {
                 history = history.slice(0, 20);
             }
             
-            localStorage.setItem(historyKey, JSON.stringify(history));
+            (globalThis.AnnoRecords || localStorage).setItem(historyKey, JSON.stringify(history));
             return true;
         } catch (e) {
             return false;
@@ -619,7 +690,7 @@ class ProjectManager {
         
         try {
             const historyKey = `project_history_${projectId}`;
-            const historyData = localStorage.getItem(historyKey);
+            const historyData = (globalThis.AnnoRecords || localStorage).getItem(historyKey);
             
             if (historyData) {
                 return JSON.parse(historyData);
@@ -675,7 +746,7 @@ class ProjectManager {
         
         try {
             const historyKey = `project_history_${projectId}`;
-            localStorage.removeItem(historyKey);
+            (globalThis.AnnoRecords || localStorage).removeItem(historyKey);
             return true;
         } catch (e) {
             return false;
@@ -693,14 +764,14 @@ class ProjectManager {
         
         try {
             const historyKey = `project_history_${projectId}`;
-            const historyData = localStorage.getItem(historyKey);
+            const historyData = (globalThis.AnnoRecords || localStorage).getItem(historyKey);
             
             if (!historyData) return false;
             
             let history = JSON.parse(historyData);
             history = history.filter(item => item.id !== snapshotId);
             
-            localStorage.setItem(historyKey, JSON.stringify(history));
+            (globalThis.AnnoRecords || localStorage).setItem(historyKey, JSON.stringify(history));
             return true;
         } catch (e) {
             return false;

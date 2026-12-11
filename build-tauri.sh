@@ -166,7 +166,7 @@ else
     build_tauri
     echo ""
     print_success "构建完成！"
-    echo "  应用包: src-tauri/target/release/bundle/dmg/Annotate.app"
+    echo "  应用包: src-tauri/target/release/bundle/macos/Annotate.app"
 fi
 
 echo ""

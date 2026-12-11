@@ -4,7 +4,9 @@
 <head>
     <meta charset="utf-8" />
     <meta content="width=device-width, initial-scale=1.0" name="viewport" />
-    <title>Annotate - 模板标注系统</title>
+    <title>Anno - 模板标注系统</title>
+    <link rel="manifest" href="assets/annotate.webmanifest" />
+    <link rel="icon" href="assets/icon.png" />
     <link href="assets/fonts/fonts.css" rel="stylesheet" />
     <link href="css/output.css" rel="stylesheet" />
     <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
@@ -36,6 +38,16 @@
         }
     </script>
     <style>
+        #chrome-install-guide {
+            position: fixed;
+            inset: auto;
+            inset-block-start: 48px;
+            inset-inline-end: 20px;
+            width: min(360px, calc(100% - 40px));
+            margin: 0;
+            overflow: visible;
+        }
+
         body {
             font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
         }
@@ -80,13 +92,20 @@
             animation: fadeIn 0.3s ease-out forwards;
         }
     </style>
-    <script src="js/theme-manager.js"></script>
-    <link href="css/redesign.css" rel="stylesheet" />
-    <link href="css/deep-canvas.css" rel="stylesheet" />
+    <script src="js/theme-manager.js?v=window-theme-1"></script>
+    <link href="css/redesign.css?v=knowledge-page-1" rel="stylesheet" />
+    <link href="css/plugins.css?v=empty-workbench-1" rel="stylesheet" />
+    <link href="css/business-workspace.css?v=knowledge-page-1" rel="stylesheet" />
+    <link href="css/deep-canvas.css?v=editor-polish-1" rel="stylesheet" />
 </head>
 
 <body
     class="bg-background-light dark:bg-background-dark text-slate-900 dark:text-white antialiased h-screen flex overflow-hidden">
+    <script>
+        if (window.__annoTitleOverlay || /Macintosh/.test(navigator.userAgent) && window.__TAURI_INTERNALS__) {
+            document.documentElement.dataset.annoTitleOverlay = '';
+        }
+    </script>
     <!-- 移动端侧边栏遮罩 -->
     <div id="sidebar-overlay" class="fixed inset-0 bg-black/50 z-40 hidden md:hidden"
         onclick="app?.getSidebar()?.setCollapsed(true)"></div>
@@ -95,7 +114,7 @@
     <div id="mobile-header"
         class="fixed top-0 left-0 right-0 h-14 bg-sidebar-dark border-b border-gray-800 flex items-center justify-between px-4 z-30 md:hidden">
         <div class="flex items-center gap-3">
-            <h1 class="text-white text-lg font-bold tracking-tight">Annotate</h1>
+            <h1 class="text-white text-lg font-bold tracking-tight">Anno</h1>
         </div>
         <button id="mobile-menu-btn"
             class="p-2 rounded-md text-gray-400 hover:text-white hover:bg-gray-800 transition-colors"
@@ -107,17 +126,17 @@
     <!-- 全局侧边栏 -->
     <aside id="sidebar"
         class="sidebar-container w-52 flex-shrink-0 bg-sidebar-dark border-r border-gray-800 flex flex-col justify-between h-full p-4 overflow-y-auto overflow-x-hidden relative transition-all duration-300 z-50 fixed md:relative -translate-x-full md:translate-x-0">
-        <div class="flex flex-col gap-6">
+        <div class="sidebar-main flex flex-col gap-6">
             <!-- 品牌标题 -->
             <div class="flex justify-center text-center">
-                <h1 class="sidebar-text whitespace-nowrap text-white text-lg font-bold tracking-tight leading-tight">Annotate</h1>
+                <h1 class="sidebar-brand whitespace-nowrap text-lg font-bold tracking-tight leading-tight">Anno</h1>
             </div>
 
-            <!-- 新建项目按钮 -->
+            <!-- 新建入口 -->
             <button id="new-project-btn"
                 class="flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg h-10 px-4 bg-primary transition-colors text-sm font-bold shadow-md">
                 <span class="material-symbols-outlined text-[20px]">add</span>
-                <span class="sidebar-text truncate">新建任务</span>
+                <span class="sidebar-text truncate">新建</span>
             </button>
 
             <!-- 导航菜单 -->
@@ -126,13 +145,30 @@
                 <a href="#home" id="nav-home"
                     class="nav-item flex items-center gap-3 px-3 py-2 rounded-lg text-gray-400 hover:text-white hover:bg-[#283039] cursor-pointer transition-colors">
                     <span class="material-symbols-outlined text-[22px]">home</span>
-                    <p class="sidebar-text text-sm font-medium truncate">主页</p>
+                    <p class="sidebar-text text-sm font-medium truncate">总览</p>
                 </a>
+                <div id="sortable-navigation" class="flex flex-col gap-2">
+                <a href="#business-projects" id="nav-business-projects" class="nav-item flex items-center gap-3 px-3 py-2 rounded-lg text-gray-400 hover:text-white hover:bg-[#283039] cursor-pointer transition-colors">
+                    <span class="material-symbols-outlined text-[22px]">folder_open</span><p class="sidebar-text text-sm font-medium truncate">项目管理</p>
+                </a>
+                <a href="#business-board" id="nav-business-board" class="nav-item flex items-center gap-3 px-3 py-2 rounded-lg text-gray-400 hover:text-white hover:bg-[#283039] cursor-pointer transition-colors">
+                    <span class="material-symbols-outlined text-[22px]">view_kanban</span><p class="sidebar-text text-sm font-medium truncate">看板</p>
+                </a>
+                <a href="#resources" id="nav-resources" class="nav-item flex items-center gap-3 px-3 py-2 rounded-lg text-gray-400 hover:text-white hover:bg-[#283039] cursor-pointer transition-colors">
+                    <span class="material-symbols-outlined text-[22px]">library_books</span><p class="sidebar-text text-sm font-medium truncate">资料库</p>
+                </a>
+                <a href="#todos" id="nav-todos" class="nav-item flex items-center gap-3 px-3 py-2 rounded-lg text-gray-400 hover:text-white hover:bg-[#283039] cursor-pointer transition-colors">
+                    <span class="material-symbols-outlined text-[22px]">checklist</span><p class="sidebar-text text-sm font-medium truncate">待办</p>
+                </a>
+                <a href="#sticky-notes" id="nav-sticky-notes" class="nav-item flex items-center gap-3 px-3 py-2 rounded-lg text-gray-400 hover:text-white cursor-pointer">
+                    <span class="material-symbols-outlined text-[22px]">sticky_note_2</span><p class="sidebar-text text-sm font-medium truncate">便签</p>
+                </a>
+                </div>
 
                 <!-- 任务列表标题 -->
                 <div class="task-list-title mt-4 px-3">
                     <p class="sidebar-text text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2 truncate">
-                        任务列表</p>
+                        制版任务</p>
                 </div>
 
                 <!-- 项目列表容器 -->
@@ -143,17 +179,15 @@
         </div>
 
         <!-- 底部菜单 -->
-        <div class="flex flex-col gap-2 border-t border-gray-800 pt-4">
+        <div class="sidebar-footer flex flex-col gap-2 border-t border-gray-800 pt-4">
             <!-- 更多功能（可展开） -->
             <div class="more-features-section">
                 <div id="more-features-content" class="hidden pl-4 mt-1">
                     <p class="sidebar-text text-xs text-gray-500 px-3 py-2">暂无</p>
                 </div>
             </div>
-            <a href="#settings" id="nav-settings"
-                class="nav-item flex items-center gap-3 px-3 py-2 rounded-lg text-gray-400 hover:text-white hover:bg-[#283039] cursor-pointer transition-colors">
-                <span class="material-symbols-outlined text-[22px]">settings</span>
-                <p class="sidebar-text text-sm font-medium truncate">设置</p>
+            <a href="#plugins" id="nav-plugins" class="nav-item flex items-center gap-3 px-3 py-2 rounded-lg text-gray-400 hover:text-white hover:bg-[#283039] cursor-pointer transition-colors">
+                <span class="material-symbols-outlined text-[22px]">extension</span><p class="sidebar-text text-sm font-medium truncate">插件</p>
             </a>
             <button id="sidebar-toggle"
                 class="flex items-center gap-3 px-3 py-2 rounded-lg text-gray-400 hover:text-white hover:bg-[#283039] cursor-pointer transition-colors w-full mt-2"
@@ -165,25 +199,109 @@
     </aside>
 
     <!-- 主内容区域 -->
-    <main id="page-container" class="flex-1 flex flex-col h-full overflow-hidden relative pt-14 md:pt-0">
-        <!-- 页面内容将通过路由动态加载 -->
-    </main>
+    <div class="window-workspace">
+        <header class="window-toolbar" aria-label="窗口工具栏">
+            <a href="#plugins" id="window-plugin-back" aria-label="返回插件列表" title="返回插件列表" hidden>
+                <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
+            </a>
+            <div class="window-toolbar-actions">
+                <button id="window-update" type="button" aria-label="关于 Anno" title="关于 Anno" aria-haspopup="dialog">
+                    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                        <circle cx="12" cy="12" r="9"></circle>
+                        <path d="M12 7.5v5"></path>
+                        <circle cx="12" cy="16.5" r=".95" fill="currentColor" stroke="none"></circle>
+                    </svg>
+                    <span data-update-dot aria-hidden="true" hidden></span>
+                </button>
+                <button id="window-theme-toggle" type="button" aria-label="切换深浅主题" title="切换深浅主题">
+                    <span class="material-symbols-outlined" aria-hidden="true">dark_mode</span>
+                </button>
+                <a href="#settings" id="nav-settings" aria-label="设置" title="设置">
+                    <span class="material-symbols-outlined" aria-hidden="true">settings</span>
+                </a>
+            </div>
+        </header>
+        <main id="page-container" class="flex-1 flex flex-col h-full overflow-hidden relative">
+            <!-- 页面内容将通过路由动态加载 -->
+        </main>
+    </div>
+
+    <dialog id="window-about" aria-labelledby="window-about-title">
+        <h2 id="window-about-title">关于 Anno</h2>
+        <dl>
+            <div><dt>版本</dt><dd>3.0.0</dd></div>
+            <div><dt>开发者</dt><dd>meiyu</dd></div>
+        </dl>
+        <p id="window-about-status" role="status" aria-live="polite" hidden></p>
+        <progress id="window-about-progress" aria-label="更新进度" hidden></progress>
+        <form method="dialog">
+            <button value="close" type="submit" autofocus>关闭</button>
+            <button id="window-about-check" type="button">检查更新</button>
+            <button id="window-about-install" type="button" hidden>安装更新</button>
+        </form>
+    </dialog>
+    <dialog id="chrome-install-guide" aria-labelledby="chrome-install-title"
+        class="rounded-xl border border-gray-200 bg-white p-5 text-slate-900 shadow-xl backdrop:bg-black/20 dark:border-border-dark dark:bg-surface-dark dark:text-white">
+        <p id="chrome-install-title" class="text-sm font-medium leading-relaxed">点击地址栏右侧的安装图标，安装网页应用。</p>
+    </dialog>
+    <script>
+        (() => {
+            const url = new URL(location.href);
+            if (url.searchParams.get('install-guide') !== '1') return;
+            url.searchParams.delete('install-guide');
+            history.replaceState(history.state, '', url);
+            if (!matchMedia('(display-mode: standalone)').matches) {
+                const guide = document.getElementById('chrome-install-guide');
+                guide.addEventListener('click', event => {
+                    const bounds = guide.getBoundingClientRect();
+                    if (event.target === guide && (event.clientX < bounds.left || event.clientX > bounds.right ||
+                        event.clientY < bounds.top || event.clientY > bounds.bottom)) guide.close();
+                });
+                window.addEventListener('appinstalled', () => {
+                    if (guide.open) guide.close();
+                }, { once: true });
+                guide.showModal();
+            }
+        })();
+    </script>
 
     <!-- 引入JavaScript -->
     <script src="js/debug-logger.js"></script>
     <script src="js/performance-optimizer.js"></script>
     <script src="js/router.js"></script>
-    <script src="js/pages.js"></script>
-    <script src="js/sidebar.js"></script>
-    <script src="js/project-manager.js"></script>
+    <script src="js/pages.js?v=editor-polish-1"></script>
+    <script src="js/sidebar.js?v=sidebar-tools-1"></script>
+    <script src="js/workspace-storage.js?v=2"></script>
+    <script src="js/tauri-bridge.js?v=2"></script>
+    <script src="js/project-manager.js?v=business-workspace-1"></script>
     <script src="js/image-uploader.js"></script>
     <script src="js/canvas-manager.js"></script>
-    <script src="js/rich-text-manager.js"></script>
+    <script src="js/rich-text-manager.js?v=editor-polish-1"></script>
     <script src="js/auto-save-manager.js"></script>
     <script src="js/data-serializer.js"></script>
     <script src="js/modal-dialog.js"></script>
-    <script src="js/deep-canvas-manager.js"></script>
-    <script src="js/app.js"></script>
+    <script src="js/deep-canvas-manager.js?v=editor-polish-1"></script>
+    <script src="js/todos.js?v=shared-pickers-1"></script>
+    <script src="js/workspace-form.js?v=picker-position-1"></script>
+    <script src="js/anno-select.js?v=1"></script>
+    <script src="js/business-projects.js?v=project-controls-1"></script>
+    <script src="js/business-content.js?v=knowledge-page-1"></script>
+    <script src="js/knowledge-documents.js?v=knowledge-page-1"></script>
+    <script src="js/resource-hub.js?v=shared-pickers-1"></script>
+    <script src="js/sticky-notes.js?v=16"></script>
+    <script src="js/plugins/host.js?v=4"></script>
+    <script src="js/plugins/ddas-plus.js?v=theme-2"></script>
+    <script src="js/plugins/code-workbench.js?v=empty-workbench-1"></script>
+    <script src="js/app/project-persistence.js?v=1"></script>
+    <script src="js/app/statistics.js?v=1"></script>
+    <script src="js/app/annotation.js?v=1"></script>
+    <script src="js/app/annotation-text.js?v=1"></script>
+    <script src="js/app/annotation-export.js?v=1"></script>
+    <script src="js/app/annotation-images.js?v=1"></script>
+    <script src="js/app/settings.js?v=1"></script>
+    <script src="js/app/hotkeys.js?v=1"></script>
+    <script src="js/app.js?v=split-1"></script>
+    <script src="js/window-updates.js?v=editor-polish-1"></script>
 </body>
 
 </html>

@@ -227,7 +227,7 @@ const Pages = {
      * 标注页面内容
      */
     annotation: (params) => `
-        <header class="annotation-header workbench-topbar border-b workbench-border workbench-toolbar flex items-center justify-between px-4 sm:px-6 shrink-0 z-10">
+        <header class="annotation-header workbench-topbar border-b workbench-border flex items-center justify-between px-4 sm:px-6 shrink-0 z-10">
             <div class="flex items-center text-sm sm:text-base">
                 <span class="deep-mode-badge">PIM</span>
                 <input id="project-name" type="text" aria-label="项目名称" class="text-white font-medium bg-transparent border-none outline-none workbench-hover workbench-focus focus:ring-1 focus:ring-primary rounded px-2 py-1" style="width: auto; min-width: 80px; max-width: 400px;" value="${params.name || '未命名项目'}" />
@@ -347,7 +347,7 @@ const Pages = {
                     <!-- 图像显示区域（上传后显示） -->
                     <div id="image-display" class="hidden w-full h-full">
                         <div id="image-wrapper" class="relative w-full h-full">
-                            <img id="annotation-image" alt="标注图像" class="block select-none w-full h-full opacity-0 transition-opacity duration-200" style="object-fit: contain;"/>
+                            <img id="annotation-image" alt="标注图像" draggable="false" class="block select-none w-full h-full opacity-0 transition-opacity duration-200" style="object-fit: contain; pointer-events: none; -webkit-user-drag: none;"/>
                             <!-- 绘制元素容器 -->
                             <div id="drawing-elements" class="absolute inset-0 pointer-events-none"></div>
                             <!-- 分割工具容器 -->
@@ -567,23 +567,15 @@ const Pages = {
                             <span>清空日志</span>
                         </button>
                     </div>
-                </div>
-            </section>
-            <section class="mb-10">
-                <h2 class="text-slate-900 dark:text-white text-[22px] font-bold leading-tight tracking-[-0.015em] pb-4 border-b border-gray-200 dark:border-border-dark mb-6">
-                    关于
-                </h2>
-                <div class="grid gap-4">
-                    <div class="flex items-center justify-between p-5 rounded-xl bg-white dark:bg-surface-dark border border-gray-200 dark:border-border-dark shadow-sm">
-                        <div class="flex flex-col">
-                            <p class="text-slate-900 dark:text-white text-base font-medium">版本</p>
-                        </div>
-                        <p class="text-slate-500 dark:text-text-secondary text-sm">2.0.3</p>
-                    </div>
                     <div class="p-5 rounded-xl bg-white dark:bg-surface-dark border border-gray-200 dark:border-border-dark shadow-sm">
-                        <p class="text-slate-500 dark:text-text-secondary text-sm text-center">
-                            © 梅雨. All rights reserved.
-                        </p>
+                        <div class="flex items-center justify-between gap-4 mb-3">
+                            <div>
+                                <p class="text-slate-900 dark:text-white text-base font-medium">运行日志</p>
+                                <p class="text-slate-500 dark:text-text-secondary text-xs mt-1">服务启动与 Python 输出，独立于调试模式</p>
+                            </div>
+                            <button id="runtime-log-refresh" type="button" class="shrink-0 px-4 py-2 bg-slate-100 dark:bg-[#283039] hover:bg-slate-200 dark:hover:bg-[#3b4754] text-slate-900 dark:text-white rounded-lg text-sm font-medium">刷新</button>
+                        </div>
+                        <pre id="runtime-log-content" class="min-h-20 max-h-64 overflow-auto rounded-lg bg-slate-50 dark:bg-[#111920] p-3 text-xs leading-relaxed text-slate-700 dark:text-slate-300 whitespace-pre-wrap break-all" aria-live="polite">正在读取…</pre>
                     </div>
                 </div>
             </section>

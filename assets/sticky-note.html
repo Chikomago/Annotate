@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Anno 便签</title>
+    <link rel="stylesheet" href="/css/sticky-note.css?v=9">
+    <script defer src="/js/workspace-storage.js?v=sticky-1"></script>
+    <script defer src="/js/knowledge-documents.js?v=1"></script>
+    <script defer src="/js/sticky-notes.js?v=16"></script>
+    <script defer src="/js/sticky-note-window.js?v=1"></script>
+</head>
+<body>
+    <button type="button" data-note-expand aria-label="展开便签" title="展开便签"><span aria-hidden="true"></span></button>
+    <header>
+        <button type="button" data-note-pin class="note-icon" aria-label="置顶便签" title="置顶" aria-pressed="false" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v2h-1v5l3 3v3h-5v5h-2v-5H6v-3l3-3V5H8V3Zm3 2v6l-3 3h8l-3-3V5h-2Z" fill-rule="evenodd"/></svg>
+        </button>
+        <span data-note-drag aria-label="拖动桌面便签">便签</span>
+        <button type="button" data-note-delete class="note-icon" aria-label="删除便签" title="删除便签">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4h4l1 2h4v2H5V6h4l1-2Zm-3 6h10l-1 10H8L7 10Zm3 2v6h1v-6h-1Zm3 0v6h1v-6h-1Z" fill-rule="evenodd"/></svg>
+        </button>
+        <button type="button" data-note-new class="note-icon" aria-label="新建桌面便签" title="新建便签">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg>
+        </button>
+    </header>
+    <textarea disabled aria-label="便签内容" placeholder="写点什么…"></textarea>
+    <footer>
+        <button type="button" data-note-import>导入知识库</button>
+        <nav data-note-pager aria-label="切换便签" hidden>
+            <button type="button" data-note-prev class="note-icon" aria-label="上一张"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.4 5.6-6.4 6.4 6.4 6.4 1.4-1.4-5-5 5-5z"/></svg></button>
+            <output aria-live="polite"></output>
+            <button type="button" data-note-next class="note-icon" aria-label="下一张"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.6 5.6 6.4 6.4-6.4 6.4-1.4-1.4 5-5-5-5z"/></svg></button>
+        </nav>
+        <button type="button" data-note-collapse class="note-icon" aria-label="收起便签" title="收起到屏幕边缘" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h2v14H4zM18 5h2v14h-2zM8 11h8v2H8zM12 8l1.4 1.4-2.6 2.6 2.6 2.6L12 16l-4-4z"/></svg>
+        </button>
+        <span role="status"></span>
+    </footer>
+    <dialog data-note-delete-dialog aria-labelledby="delete-note-title" aria-describedby="delete-note-description">
+        <form method="dialog">
+            <strong id="delete-note-title">删除这张便签？</strong>
+            <p id="delete-note-description">删除后无法恢复。</p>
+            <div><button value="cancel" autofocus>取消</button><button value="delete">删除</button></div>
+        </form>
+    </dialog>
+</body>
+</html>

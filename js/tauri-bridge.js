@@ -30,7 +30,7 @@ class TauriBridge {
 
     async _listenForServerReady() {
         try {
-            const { listen } = window.__TAURI_INTERNALS__.event;
+            const { listen } = window.__TAURI__.event;
             await listen('server-ready', (event) => {
                 console.log('[TauriBridge] 后端服务已就绪:', event.payload);
                 this._serverReady = true;
@@ -71,8 +71,7 @@ class TauriBridge {
             throw new Error('当前不在 Tauri 环境中');
         }
         try {
-            const { invoke } = window.__TAURI_INTERNALS__.core;
-            return await invoke(command, args);
+            return await window.__TAURI_INTERNALS__.invoke(command, args);
         } catch (e) {
             console.error(`[TauriBridge] invoke('${command}') 失败:`, e);
             throw e;
@@ -82,6 +81,21 @@ class TauriBridge {
     // ============ 原生功能封装 ============
 
     /**
+     * 打开文件/目录对话框 - 使用 Tauri 原生对话框
+     * @param {object} options - { title, directory, multiple, defaultPath, filters }
+     * @returns {string|string[]|null} 选择的路径（取消为 null）
+     */
+    async openDialog(options = {}) {
+        if (!this._isTauri) return null;
+        try {
+            return await window.__TAURI_INTERNALS__.invoke('plugin:dialog|open', options);
+        } catch (e) {
+            console.error('[TauriBridge] 打开对话框失败:', e);
+            return null;
+        }
+    }
+
+    /**
      * 保存文件对话框 - 使用 Tauri 原生对话框
      * @param {string} defaultPath - 默认文件名
      * @param {Array} filters - 文件过滤器
@@ -89,10 +103,9 @@ class TauriBridge {
      */
     async saveDialog(defaultPath, filters = []) {
         if (!this._isTauri) return null;
-        
+
         try {
-            const { save } = window.__TAURI_INTERNALS__.dialog;
-            return await save({
+            return await window.__TAURI_INTERNALS__.invoke('plugin:dialog|save', {
                 defaultPath,
                 filters
             });

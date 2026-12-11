@@ -49,9 +49,18 @@ class Sidebar {
                 this._closeMobileSidebar();
             });
         }
+        for (const page of ['business-projects', 'business-board', 'resources', 'todos', 'plugins', 'sticky-notes']) {
+            this.container.querySelector(`#nav-${page}`)?.addEventListener('click', (e) => {
+                e.preventDefault();
+                this._handleNavigate(page);
+                this._closeMobileSidebar();
+            });
+        }
         
+        this._bindNavigationSorting();
+
         // 设置导航
-        const navSettings = this.container.querySelector('#nav-settings');
+        const navSettings = document.getElementById('nav-settings');
         if (navSettings) {
             navSettings.addEventListener('click', (e) => {
                 e.preventDefault();
@@ -84,6 +93,95 @@ class Sidebar {
         this._initMobileState();
     }
     
+    _bindNavigationSorting() {
+        const group = this.container.querySelector('#sortable-navigation');
+        if (!group) return;
+        const storage = globalThis.AnnoRecords || localStorage;
+        const key = 'sidebarNavigationOrderV1';
+        const links = new Map([...group.children].map(link => [link.id, link]));
+        try {
+            const saved = JSON.parse(storage.getItem(key) || '[]');
+            if (Array.isArray(saved)) {
+                const order = new Set([...saved.filter(id => links.has(id)), ...links.keys()]);
+                for (const id of order) group.append(links.get(id));
+            }
+        } catch (_) { /* Keep the default order if storage is unavailable. */ }
+
+        const save = () => {
+            try { storage.setItem(key, JSON.stringify([...group.children].map(link => link.id))); }
+            catch (error) { console.error('无法保存导航顺序', error); }
+        };
+        let drag = null;
+        let suppressClick = false;
+        for (const link of links.values()) {
+            link.draggable = false;
+            link.setAttribute('aria-keyshortcuts', 'Alt+ArrowUp Alt+ArrowDown');
+            link.addEventListener('keydown', event => {
+                if (!event.altKey || !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+                const before = event.key === 'ArrowUp';
+                const neighbor = before ? link.previousElementSibling : link.nextElementSibling;
+                if (!neighbor) return;
+                event.preventDefault();
+                group.insertBefore(link, before ? neighbor : neighbor.nextElementSibling);
+                link.focus();
+                save();
+            });
+        }
+        group.addEventListener('pointerdown', event => {
+            const link = event.target.closest('.nav-item');
+            if (!link || drag || !event.isPrimary || event.button !== 0) return;
+            drag = {link, id: event.pointerId, x: event.clientX, y: event.clientY};
+        });
+        const clearTarget = () => {
+            drag.target?.classList.remove('nav-drop-before', 'nav-drop-after');
+            drag.target = null;
+        };
+        window.addEventListener('pointermove', event => {
+            if (!drag || event.pointerId !== drag.id) return;
+            if (!drag.active) {
+                if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 6) return;
+                drag.active = true;
+                drag.link.classList.add('nav-dragging');
+                drag.link.setPointerCapture(event.pointerId);
+            }
+            clearTarget();
+            const box = group.getBoundingClientRect();
+            if (event.clientX < box.left || event.clientX > box.right ||
+                event.clientY < box.top || event.clientY > box.bottom) return;
+            const target = [...group.children].find(link => event.clientY < link.getBoundingClientRect().bottom)
+                || group.lastElementChild;
+            if (target === drag.link) return;
+            const row = target.getBoundingClientRect();
+            drag.before = event.clientY < row.top + row.height / 2;
+            drag.target = target;
+            target.classList.add(drag.before ? 'nav-drop-before' : 'nav-drop-after');
+        });
+        const finish = event => {
+            if (!drag || event.pointerId !== drag.id) return;
+            const {active, link, target, before} = drag;
+            clearTarget();
+            link.classList.remove('nav-dragging');
+            drag = null;
+            if (!active) return;
+            if (event.type === 'pointerup') {
+                suppressClick = true;
+                setTimeout(() => { suppressClick = false; }, 0);
+                if (target) {
+                    group.insertBefore(link, before ? target : target.nextElementSibling);
+                    save();
+                }
+            }
+        };
+        window.addEventListener('pointerup', finish);
+        window.addEventListener('pointercancel', finish);
+        group.addEventListener('click', event => {
+            if (suppressClick) {
+                event.preventDefault();
+                event.stopImmediatePropagation();
+            }
+        }, true);
+    }
+
     /**
      * 切换更多功能展开/收起
      * @private
@@ -352,6 +450,9 @@ class Sidebar {
     highlightActive(pageName, params = {}) {
         this.activePage = pageName;
         this.activeProjectId = params.id || null;
+        const settings = document.getElementById('nav-settings');
+        if (pageName === 'settings') settings?.setAttribute('aria-current', 'page');
+        else settings?.removeAttribute('aria-current');
         
         // 移除所有导航项的高亮
         const navItems = this.container?.querySelectorAll('.nav-item');
@@ -370,8 +471,18 @@ class Sidebar {
         let activeNav = null;
         if (pageName === 'home') {
             activeNav = this.container?.querySelector('#nav-home');
-        } else if (pageName === 'settings') {
-            activeNav = this.container?.querySelector('#nav-settings');
+        } else if (pageName === 'business-projects' || pageName === 'business-detail') {
+            activeNav = this.container?.querySelector('#nav-business-projects');
+        } else if (pageName === 'business-board') {
+            activeNav = this.container?.querySelector('#nav-business-board');
+        } else if (['resources', 'scripts', 'knowledge'].includes(pageName)) {
+            activeNav = this.container?.querySelector('#nav-resources');
+        } else if (pageName === 'todos') {
+            activeNav = this.container?.querySelector('#nav-todos');
+        } else if (PluginHub.handles(pageName)) {
+            activeNav = this.container?.querySelector('#nav-plugins');
+        } else if (pageName === 'sticky-notes') {
+            activeNav = this.container?.querySelector(`#nav-${pageName}`);
         } else if (pageName === 'annotation' && params.id) {
             // 使用安全的方式查找项目元素，避免CSS选择器注入
             const projectItems = this.container?.querySelectorAll('[data-project-id]');

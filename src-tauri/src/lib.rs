@@ -1,13 +1,14 @@
 mod models;
+mod runtime_bridge;
 mod server;
 mod updates;
 
 use models::AppState;
-use server::{is_flask_running, is_port_in_use, kill_port_process, spawn_flask, get_app_dir, cleanup_flask};
+use server::{is_flask_running, is_port_in_use, spawn_flask, get_app_dir, cleanup_flask};
 use tauri::Manager;
+use tauri_plugin_autostart::ManagerExt as AutostartExt;
 use std::path::PathBuf;
-use std::collections::VecDeque;
-use std::sync::{Mutex, OnceLock};
+use std::sync::Mutex;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -17,32 +18,40 @@ pub fn run() {
         log_to_file(&msg);
     }));
 
-    let port = 5008u16;
+    let port = 45387u16;
 
     tauri::Builder::default()
-        .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_autostart::Builder::new().app_name("Annotate").build())
+        .plugin(tauri_plugin_dialog::init())
         .manage(updates::PendingUpdate::default())
         .manage(AppState::new(port))
-        .invoke_handler(tauri::generate_handler![
-            server::start_flask,
-            server::restart_flask,
-            server::stop_flask,
-            server::open_in_browser,
-            server::get_status,
-            server::kill_port,
-            get_startup_logs,
-            updates::check_for_update,
-            updates::install_update,
-        ])
+        .invoke_handler(tauri::generate_handler![autostart_enabled, set_autostart])
         .setup(move |app| {
             let handle = app.handle().clone();
-            let port = port;
+            if let Ok(log_dir) = app.path().app_log_dir() {
+                let _ = std::fs::create_dir_all(&log_dir);
+                std::env::set_var("ANNOTATE_LOG_FILE", log_dir.join("annotate-debug.log"));
+            }
+            if let Ok(data_dir) = app.path().data_dir() {
+                let data_dir = data_dir.join("Annotate");
+                std::env::set_var("ANNOTATE_DATA_DIR", &data_dir);
+                std::env::set_var("ANNOTATE_IMAGE_DIR", data_dir.join("images"));
+                std::env::set_var("ANNOTATE_TEMPLATE_DIR", &data_dir);
+            }
+            if let Err(error) = runtime_bridge::start(handle.clone(), !cfg!(debug_assertions)) {
+                log_to_file(&format!("更新服务未启动：{}", error));
+            }
 
-            // 在 setup 阶段自动启动 Flask（后台线程，不阻塞主线程）
-            std::thread::spawn(move || {
-                auto_start_flask(&handle, port);
-            });
+            if let Err(error) = initialize_autostart(&handle) {
+                log_to_file(&format!("无法开启开机自启：{}", error));
+            }
+
+            if let Err(error) = ensure_tray(&handle) {
+                log_to_file(&format!("无法显示 Anno 托盘图标：{}", error));
+            }
+
+            std::thread::spawn(move || start_service(&handle, port));
 
             // 注册 SIGTERM 信号处理器，确保进程被杀时清理端口
             #[cfg(unix)]
@@ -67,16 +76,20 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                api.prevent_close();
-                let state = window.state::<AppState>();
-                cleanup_flask(&state);
-                let app_handle = window.app_handle();
-                app_handle.exit(0);
+                if window.label() == "main" && window.app_handle().tray_by_id("anno-controls").is_some() {
+                    api.prevent_close();
+                    hide_window(window.app_handle());
+                }
             }
         })
         .build(tauri::generate_context!())
         .expect("error while running tauri application")
         .run(|app_handle, event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { has_visible_windows: false, .. } = event {
+                show_window(app_handle);
+            }
+
             if let tauri::RunEvent::Exit = event {
                 let state = app_handle.state::<AppState>();
                 cleanup_flask(&state);
@@ -84,51 +97,137 @@ pub fn run() {
         });
 }
 
-const MAX_STARTUP_LOGS: usize = 300;
-static STARTUP_LOGS: OnceLock<Mutex<(usize, VecDeque<String>)>> = OnceLock::new();
-
-fn startup_logs() -> &'static Mutex<(usize, VecDeque<String>)> {
-    STARTUP_LOGS.get_or_init(|| Mutex::new((0, VecDeque::new())))
+fn autostart_marker(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    let dir = app.path().app_config_dir().map_err(|error| error.to_string())?;
+    std::fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
+    Ok(dir.join("autostart-initialized"))
 }
 
-#[derive(serde::Serialize)]
-struct StartupLogBatch {
-    next_cursor: usize,
-    lines: Vec<String>,
+fn initialize_autostart(app: &tauri::AppHandle) -> Result<(), String> {
+    let marker = autostart_marker(app)?;
+    if !marker.exists() {
+        app.autolaunch().enable().map_err(|error| error.to_string())?;
+        std::fs::write(marker, b"1").map_err(|error| error.to_string())?;
+    }
+    Ok(())
 }
 
 #[tauri::command]
-fn get_startup_logs(cursor: usize) -> StartupLogBatch {
-    let logs = startup_logs().lock().unwrap_or_else(|error| error.into_inner());
-    let first = logs.0;
-    let skip = cursor.saturating_sub(first);
-    StartupLogBatch {
-        next_cursor: first + logs.1.len(),
-        lines: logs.1.iter().skip(skip).cloned().collect(),
+fn autostart_enabled(app: tauri::AppHandle) -> Result<bool, String> {
+    app.autolaunch().is_enabled().map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn set_autostart(app: tauri::AppHandle, enabled: bool) -> Result<bool, String> {
+    let marker = autostart_marker(&app)?;
+    std::fs::write(marker, b"1").map_err(|error| error.to_string())?;
+    let manager = app.autolaunch();
+    if enabled { manager.enable() } else { manager.disable() }.map_err(|error| error.to_string())?;
+    manager.is_enabled().map_err(|error| error.to_string())
+}
+
+static SERVICE_ACTION: Mutex<()> = Mutex::new(());
+
+fn start_service(app: &tauri::AppHandle, port: u16) {
+    let Ok(_action) = SERVICE_ACTION.try_lock() else { return };
+    let state = app.state::<AppState>();
+    *state.flask_state.lock().unwrap() = models::FlaskState::Starting;
+    auto_start_flask(app, port);
+    for _ in 0..60 {
+        if matches!(*state.flask_state.lock().unwrap(), models::FlaskState::Error(_)) {
+            return;
+        }
+        if is_flask_running(port) {
+            *state.flask_state.lock().unwrap() = models::FlaskState::Running;
+            log_to_file("本地服务已就绪");
+            let handle = app.clone();
+            let _ = app.run_on_main_thread(move || show_workspace(&handle, port));
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(500));
+    }
+    let error = "服务启动超时，请查看运行日志".to_string();
+    log_to_file(&error);
+    *state.flask_state.lock().unwrap() = models::FlaskState::Error(error);
+}
+
+fn show_workspace(app: &tauri::AppHandle, port: u16) {
+    let url = format!("http://127.0.0.1:{}", port);
+    let Ok(url) = tauri::Url::parse(&url) else {
+        log_to_file(&format!("工作区地址无效：{}", url));
+        return;
+    };
+    if let Some(window) = app.get_webview_window("main") {
+        let already_there = window.url().map(|current| current == url).unwrap_or(false);
+        if !already_there {
+            if let Err(error) = window.navigate(url) {
+                log_to_file(&format!("无法打开 Anno 工作区：{}", error));
+                return;
+            }
+        }
+        show_window(app);
     }
 }
 
-/// 写日志到文件，并保留本次启动的最近日志供启动器展示。
-pub fn log_to_file(msg: &str) {
-    {
-        let mut logs = startup_logs().lock().unwrap_or_else(|error| error.into_inner());
-        let timestamp = chrono::Local::now().format("%H:%M:%S").to_string();
-        logs.1.push_back(format!("[{}] {}", timestamp, msg));
-        if logs.1.len() > MAX_STARTUP_LOGS {
-            logs.1.pop_front();
-            logs.0 += 1;
-        }
+fn show_window(app: &tauri::AppHandle) {
+    #[cfg(target_os = "macos")]
+    let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.set_focus();
     }
+}
+
+fn hide_window(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.hide();
+    }
+    #[cfg(target_os = "macos")]
+    let _ = app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+}
+
+fn ensure_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
+    use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+    use tauri::tray::TrayIconBuilder;
+
+    if app.tray_by_id("anno-controls").is_some() {
+        return Ok(());
+    }
+    let show = MenuItem::with_id(app, "show", "显示 Anno", true, None::<&str>)?;
+    let divider = PredefinedMenuItem::separator(app)?;
+    let quit = MenuItem::with_id(app, "quit", "退出 Anno", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&show, &divider, &quit])?;
+    let mut builder = TrayIconBuilder::with_id("anno-controls")
+        .menu(&menu)
+        .tooltip("Anno")
+        .on_menu_event(|app, event| {
+            match event.id().as_ref() {
+                "show" => show_window(app),
+                "quit" => app.exit(0),
+                _ => {}
+            }
+        });
+    if let Some(icon) = app.default_window_icon() {
+        builder = builder.icon(icon.clone());
+    }
+    builder.build(app)?;
+    Ok(())
+}
+
+pub fn log_to_file(msg: &str) {
     use std::io::Write;
-    let log_path = std::env::current_exe()
+    let log_path = std::env::var_os("ANNOTATE_LOG_FILE")
+        .map(std::path::PathBuf::from)
+        .or_else(|| std::env::current_exe()
         .map(|p| p.parent().unwrap_or(std::path::Path::new(".")).join("annotate-debug.log"))
-        .unwrap_or_else(|_| std::path::PathBuf::from("annotate-debug.log"));
-    
+        .ok())
+        .unwrap_or_else(|| std::path::PathBuf::from("annotate-debug.log"));
+
     // 确保日志目录存在
     if let Some(parent) = log_path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
-    
+
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&log_path) {
         let _ = writeln!(f, "[{}] {}", chrono::Local::now().format("%Y-%m-%d %H:%M:%S%.3f"), msg);
         let _ = f.flush();
@@ -161,15 +260,11 @@ fn auto_start_flask(app: &tauri::AppHandle, port: u16) {
         return;
     }
 
-    // 端口被其他进程占用 → 尝试清理
     if is_port_in_use(port) {
-        log_to_file(&format!("Port {} in use by another process, killing...", port));
-        if !kill_port_process(port) {
-            *state.flask_state.lock().unwrap() = models::FlaskState::Error(
-                format!("端口 {} 被占用且无法释放", port)
-            );
-            return;
-        }
+        let message = format!("端口 {} 已被其他程序占用", port);
+        log_to_file(&message);
+        *state.flask_state.lock().unwrap() = models::FlaskState::Error(message);
+        return;
     }
 
     // 启动 Flask 子进程

@@ -11,7 +11,8 @@ from datetime import datetime
 statistics_bp = Blueprint('statistics', __name__)
 
 # 统计数据文件路径
-STATISTICS_FILE = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'data', 'statistics.json')
+DATA_DIR = os.environ.get('ANNOTATE_DATA_DIR', os.path.join(os.path.dirname(os.path.dirname(__file__)), 'data'))
+STATISTICS_FILE = os.path.join(DATA_DIR, 'statistics.json')
 
 def ensure_statistics_file():
     """确保统计文件存在"""

@@ -1,7 +1,7 @@
 use crate::models::{AppState, FlaskState};
 use std::path::PathBuf;
 use std::process::Command;
-use tauri::{Manager, State};
+use tauri::Manager;
 
 /// 检查端口是否被占用
 pub fn is_port_in_use(port: u16) -> bool {
@@ -14,85 +14,6 @@ pub fn is_flask_running(port: u16) -> bool {
     if let Ok(resp) = ureq::get(&url).timeout(std::time::Duration::from_secs(2)).call() {
         return resp.status() == 200;
     }
-    false
-}
-
-/// 杀掉占用端口的进程
-pub fn kill_port_process(port: u16) -> bool {
-    #[cfg(unix)]
-    {
-        let output = Command::new("lsof")
-            .args(["-ti", &format!(":{}", port)])
-            .output();
-
-        if let Ok(output) = output {
-            let stdout = String::from_utf8_lossy(&output.stdout);
-            for pid in stdout.trim().split('\n').filter(|s| !s.is_empty()) {
-                if let Ok(pid_num) = pid.trim().parse::<i32>() {
-                    unsafe {
-                        libc::kill(pid_num, libc::SIGKILL);
-                    }
-                }
-            }
-            std::thread::sleep(std::time::Duration::from_millis(500));
-            return !is_port_in_use(port);
-        }
-    }
-
-    #[cfg(windows)]
-    {
-        // 尝试多种方法清理端口
-        // 方法1: 使用netstat查找进程
-        let output = Command::new("cmd")
-            .args(["/C", &format!("netstat -ano | findstr :{}", port)])
-            .output();
-
-        if let Ok(output) = output {
-            let stdout = String::from_utf8_lossy(&output.stdout);
-            
-            for line in stdout.lines() {
-                if line.contains("LISTENING") {
-                    if let Some(pid) = line.split_whitespace().last() {
-                        if !pid.is_empty() {
-                            println!("[annotate] Killing process {} on port {}", pid, port);
-                            let result = Command::new("taskkill")
-                                .args(["/F", "/PID", pid])
-                                .output();
-                            if let Ok(output) = result {
-                                if !output.status.success() {
-                                    let stderr = String::from_utf8_lossy(&output.stderr);
-                                    println!("[annotate] Failed to kill PID {}: {}", pid, stderr);
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            
-            std::thread::sleep(std::time::Duration::from_millis(500));
-            
-            // 如果端口仍然被占用，尝试方法2: 使用PowerShell
-            if is_port_in_use(port) {
-                println!("[annotate] Port still in use, trying PowerShell method...");
-                let ps_command = format!("Get-Process -Id (Get-NetTCPConnection -LocalPort {}).OwningProcess | Stop-Process -Force", port);
-                let result = Command::new("powershell")
-                    .args(["-Command", &ps_command])
-                    .output();
-                if let Ok(output) = result {
-                    if output.status.success() {
-                        println!("[annotate] PowerShell kill successful");
-                    } else {
-                        let stderr = String::from_utf8_lossy(&output.stderr);
-                        println!("[annotate] PowerShell kill failed: {}", stderr);
-                    }
-                }
-                std::thread::sleep(std::time::Duration::from_millis(500));
-            }
-            
-            return !is_port_in_use(port);
-        }
-    }
-
     false
 }
 
@@ -234,31 +155,34 @@ pub fn find_app_py(app_dir: &PathBuf) -> Option<PathBuf> {
 
 /// 启动 Flask 子进程
 pub fn spawn_flask(app_dir: &PathBuf, port: u16) -> Result<std::process::Child, String> {
-    let python = find_python(app_dir).ok_or("未找到 Python 可执行文件")?;
-    let app_py = find_app_py(app_dir).ok_or("未找到 app.py")?;
+    let executable = if cfg!(windows) { "anno-backend.exe" } else { "anno-backend" };
+    let compiled = app_dir.join("backend").join(executable);
+    let (mut cmd, app_dir) = if compiled.is_file() {
+        let python = find_python(app_dir).ok_or("未找到脚本工作台的 Python 解释器")?;
+        let mut command = Command::new(crate::clean_path(&compiled));
+        command.env("ANNOTATE_SCRIPT_PYTHON", crate::clean_path(&python));
+        (command, crate::clean_path(&app_dir.join("app")))
+    } else {
+        let python = find_python(app_dir).ok_or("未找到 Python 可执行文件")?;
+        let app_py = find_app_py(app_dir).ok_or("未找到 app.py")?;
+        let app_py = crate::clean_path(&app_py);
+        let app_py_dir = crate::clean_path(&app_py.parent().unwrap_or(app_dir).to_path_buf());
+        let mut command = Command::new(crate::clean_path(&python));
+        command.arg(&app_py).env("PYTHONPATH", &app_py_dir);
+        (command, app_py_dir)
+    };
 
-    let python = crate::clean_path(&python);
-    let app_py = crate::clean_path(&app_py);
-    let app_py_dir = crate::clean_path(&app_py.parent().unwrap_or(app_dir).to_path_buf());
-
-    crate::log_to_file(&format!("Spawning Flask: python={:?}, app_py={:?}", python, app_py));
-    crate::log_to_file(&format!("Working directory: {:?}", app_py_dir));
-
-    // 获取当前进程 PID，让 Python 监控父进程
     let parent_pid = std::process::id().to_string();
-
-    let mut cmd = Command::new(&python);
-    cmd.arg(&app_py)
-        .env("ANNOTATE_PORT", port.to_string())
+    cmd.env("ANNOTATE_PORT", port.to_string())
         .env("ANNOTATE_PARENT_PID", &parent_pid)
+        .env("ANNOTATE_ASSET_DIR", &app_dir)
         .env("ANNOTATE_NO_AUTO_OPEN", "1")
         .env("PYTHONUNBUFFERED", "1")
-        .env("PYTHONIOENCODING", "utf-8")  // Windows 输出编码设为 UTF-8
-        .env("PYTHONUTF8", "1")  // 启用 Python UTF-8 模式
-        .env("PYTHONPATH", &app_py_dir)
+        .env("PYTHONIOENCODING", "utf-8")
+        .env("PYTHONUTF8", "1")
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
-        .current_dir(&app_py_dir);
+        .current_dir(&app_dir);
 
     // 设置子进程为新进程组，方便退出时杀整个组
     #[cfg(unix)]
@@ -378,192 +302,17 @@ pub fn get_app_dir(app: &tauri::AppHandle) -> PathBuf {
     fallback
 }
 
-// ── Tauri Commands ──────────────────────────────────────────
-
-/// 启动 Flask（先检查端口，冲突则自动清理）
-#[tauri::command]
-pub async fn start_flask(state: State<'_, AppState>, app: tauri::AppHandle) -> Result<String, String> {
-    let port = state.flask_port;
-    let app_dir = get_app_dir(&app);
-    println!("[annotate] start_flask called, app_dir: {:?}", app_dir);
-
-    // 已有 Flask 运行 → 直接复用
-    if is_flask_running(port) {
-        *state.flask_state.lock().unwrap() = FlaskState::Running;
-        return Ok("Flask 已在运行".to_string());
-    }
-
-    // 检查是否已在启动中（auto_start_flask 已启动）
-    {
-        let flask_state = state.flask_state.lock().unwrap();
-        if matches!(*flask_state, FlaskState::Starting) {
-            return Ok("Flask 正在启动中".to_string());
-        }
-    }
-
-    // 端口被其他进程占用 → 尝试清理
-    if is_port_in_use(port) {
-        kill_port_process(port);
-    }
-
-    // 启动 Flask 子进程
-    match spawn_flask(&app_dir, port) {
-        Ok(child) => {
-            let pgid = child.id() as i32;
-            *state.flask_pgid.lock().unwrap() = Some(pgid);
-            *state.flask_process.lock().unwrap() = Some(child);
-            *state.flask_state.lock().unwrap() = FlaskState::Starting;
-            println!("[annotate] Flask started, pid={}, pgid={}", pgid, pgid);
-            Ok("Flask 已启动".to_string())
-        }
-        Err(e) => {
-            *state.flask_state.lock().unwrap() = FlaskState::Error(e.clone());
-            Err(e)
-        }
-    }
-}
-
-/// 重启 Flask
-#[tauri::command]
-pub async fn restart_flask(state: State<'_, AppState>, app: tauri::AppHandle) -> Result<String, String> {
-    // 停止现有进程
-    #[cfg(unix)]
-    {
-        let mut pgid = state.flask_pgid.lock().unwrap();
-        if let Some(pgid_val) = *pgid {
-            unsafe { let _ = libc::kill(-pgid_val, libc::SIGKILL); }
-        }
-        *pgid = None;
-    }
-    {
-        let mut proc = state.flask_process.lock().unwrap();
-        if let Some(ref mut child) = *proc {
-            let _ = child.kill();
-        }
-        *proc = None;
-    }
-
-    // 清理端口
-    let port = state.flask_port;
-    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-    if is_port_in_use(port) {
-        kill_port_process(port);
-    }
-
-    *state.flask_state.lock().unwrap() = FlaskState::NotStarted;
-
-    // 重新启动
-    let app_dir = get_app_dir(&app);
-    match spawn_flask(&app_dir, port) {
-        Ok(child) => {
-            let pgid = child.id() as i32;
-            *state.flask_pgid.lock().unwrap() = Some(pgid);
-            *state.flask_process.lock().unwrap() = Some(child);
-            *state.flask_state.lock().unwrap() = FlaskState::Starting;
-            Ok("Flask 已重启".to_string())
-        }
-        Err(e) => {
-            *state.flask_state.lock().unwrap() = FlaskState::Error(e.clone());
-            Err(e)
-        }
-    }
-}
-
-/// 停止 Flask
-#[tauri::command]
-pub async fn stop_flask(state: State<'_, AppState>) -> Result<String, String> {
-    // 1. 杀整个进程组（Unix 最可靠）
-    #[cfg(unix)]
-    {
-        let mut pgid = state.flask_pgid.lock().unwrap();
-        if let Some(pgid_val) = *pgid {
-            println!("[annotate] stop_flask: killing process group {}", pgid_val);
-            unsafe {
-                let ret = libc::kill(-pgid_val, libc::SIGKILL);
-                if ret != 0 {
-                    println!("[annotate] stop_flask: kill pgid failed: {}", std::io::Error::last_os_error());
-                }
-            }
-        }
-        *pgid = None;
-    }
-
-    // 2. 杀子进程 handle
-    {
-        let mut proc = state.flask_process.lock().unwrap();
-        if let Some(ref mut child) = *proc {
-            let _ = child.kill();
-        }
-        *proc = None;
-    }
-
-    // 3. 等端口释放 + 兜底清理
-    let port = state.flask_port;
-    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-    if is_port_in_use(port) {
-        println!("[annotate] stop_flask: port {} still in use, force killing...", port);
-        kill_port_process(port);
-    }
-
-    *state.flask_state.lock().unwrap() = FlaskState::Stopped;
-    let port_status = if is_port_in_use(port) { "still in use" } else { "freed" };
-    println!("[annotate] stop_flask: Flask stopped, port {} status: {}", port, port_status);
-    Ok("Flask 已停止".to_string())
-}
-
-/// 在浏览器中打开
-#[tauri::command]
-pub fn open_in_browser(state: State<'_, AppState>) -> Result<String, String> {
-    let url = format!("http://127.0.0.1:{}", state.flask_port);
-    open::that(&url).map_err(|e| format!("打开浏览器失败: {}", e))?;
-    Ok("已打开浏览器".to_string())
-}
-
-/// 获取当前状态
-#[tauri::command]
-pub fn get_status(state: State<'_, AppState>) -> serde_json::Value {
-    let flask_state = state.flask_state.lock().unwrap();
-    let state_str = match *flask_state {
-        FlaskState::NotStarted => "not_started",
-        FlaskState::Starting => "starting",
-        FlaskState::Running => "running",
-        FlaskState::Stopped => "stopped",
-        FlaskState::Error(ref _e) => "error",
-    };
-    let error_msg = match &*flask_state {
-        FlaskState::Error(ref e) => Some(e.clone()),
-        _ => None,
-    };
-    drop(flask_state);
-
-    // 实际检查端口健康状态
-    let healthy = is_flask_running(state.flask_port);
-    if healthy {
-        let mut fs = state.flask_state.lock().unwrap();
-        *fs = FlaskState::Running;
-    }
-
-    serde_json::json!({
-        "state": if healthy { "running" } else { state_str },
-        "port": state.flask_port,
-        "error": error_msg,
-    })
-}
-
-/// 清理端口占用
-#[tauri::command]
-pub fn kill_port(state: State<'_, AppState>) -> Result<String, String> {
-    if kill_port_process(state.flask_port) {
-        *state.flask_state.lock().unwrap() = FlaskState::Stopped;
-        Ok(format!("端口 {} 已释放", state.flask_port))
-    } else {
-        Err(format!("无法释放端口 {}", state.flask_port))
-    }
-}
-
 /// 清理 Flask 子进程和端口（应用退出时调用）
 pub fn cleanup_flask(state: &AppState) {
     println!("[annotate] Cleaning up Flask before exit...");
+
+    // 端口上的服务可能由另一个 Annotate 启动器启动；只清理本进程拥有的子进程。
+    let owns_flask = state.flask_process.lock().unwrap().is_some();
+    if !owns_flask {
+        *state.flask_state.lock().unwrap() = FlaskState::Stopped;
+        println!("[annotate] Reused Flask service; leaving port {} running", state.flask_port);
+        return;
+    }
 
     // 1. 杀整个进程组（Unix 最可靠：会杀掉 Python 及其所有子线程/子进程）
     #[cfg(unix)]
@@ -617,12 +366,6 @@ pub fn cleanup_flask(state: &AppState) {
             }
         }
         *proc = None;
-    }
-
-    // 3. 确保端口释放（最终兜底）
-    if is_port_in_use(state.flask_port) {
-        println!("[annotate] Port {} still in use, force killing...", state.flask_port);
-        kill_port_process(state.flask_port);
     }
 
     *state.flask_state.lock().unwrap() = FlaskState::Stopped;

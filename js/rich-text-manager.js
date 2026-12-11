@@ -898,22 +898,17 @@ class RichTextManager {
         const sortedTextBoxes = this.getAllTextBoxes();
         
         
-        // 按顺序重新添加DOM元素
+        let next = this.textBoxWrapper.firstElementChild;
         sortedTextBoxes.forEach((textBox, index) => {
             const domElement = this.textBoxWrapper.querySelector(`[data-textbox-id="${textBox.id}"]`);
             if (domElement) {
-                // 检查DOM中的编辑器内容
-                const editor = domElement.querySelector('.text-box-editor');
-                
-                this.textBoxWrapper.appendChild(domElement);
+                if (domElement !== next) this.textBoxWrapper.insertBefore(domElement, next);
+                next = domElement.nextElementSibling;
                 
                 // 更新区域标签（保留用户自定义标题）
                 const label = domElement.querySelector('.text-box-label');
                 if (label) {
                     const regionIndex = index + 1;
-                    const titleInput = label.querySelector('.region-title-input');
-                    const currentTitle = titleInput ? titleInput.value : textBox.title;
-                    
                     // 更新序号圆圈
                     const indexSpan = label.querySelector('span:first-child');
                     if (indexSpan) {
@@ -931,8 +926,6 @@ class RichTextManager {
                     domElement.insertBefore(newDivider, domElement.firstChild);
                 }
                 
-                // 再次验证内容
-                const editorAfter = domElement.querySelector('.text-box-editor');
             }
         });
         

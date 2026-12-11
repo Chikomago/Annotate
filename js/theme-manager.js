@@ -28,6 +28,13 @@ const ThemeManager = {
         root.dataset.appearance = mode;
         root.dataset.theme = resolved;
         root.classList.toggle('dark', resolved === 'dark');
+        const shortcut = document.getElementById('window-theme-toggle');
+        if (shortcut) {
+            const next = resolved === 'dark' ? '切换到浅色模式' : '切换到深色模式';
+            shortcut.title = next;
+            shortcut.setAttribute('aria-label', next);
+            shortcut.firstElementChild.textContent = resolved === 'dark' ? 'light_mode' : 'dark_mode';
+        }
         document.querySelectorAll('[data-theme-choice]').forEach(button => {
             button.setAttribute('aria-pressed', String(button.dataset.themeChoice === mode));
         });
@@ -38,7 +45,8 @@ const ThemeManager = {
 
     bootstrap() {
         this.media = window.matchMedia?.('(prefers-color-scheme: dark)') || null;
-        this.apply(this.saved());
+        const mode = this.saved();
+        this.apply(mode);
         if (this.media) {
             const update = () => { if (this.current() === 'system') this.apply('system'); };
             if (this.media.addEventListener) this.media.addEventListener('change', update);
@@ -55,3 +63,12 @@ const ThemeManager = {
 };
 
 ThemeManager.bootstrap();
+
+document.addEventListener('DOMContentLoaded', () => {
+    const shortcut = document.getElementById('window-theme-toggle');
+    if (!shortcut) return;
+    ThemeManager.apply(ThemeManager.current());
+    shortcut.addEventListener('click', () => {
+        ThemeManager.apply(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark', true);
+    });
+});

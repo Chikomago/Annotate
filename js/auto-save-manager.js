@@ -32,7 +32,7 @@ class AutoSaveManager {
      * 从LocalStorage加载自动保存设置
      */
     loadSettings() {
-        const settings = localStorage.getItem('settings');
+        const settings = (globalThis.AnnoRecords || localStorage).getItem('settings');
         if (settings) {
             try {
                 const parsed = JSON.parse(settings);
@@ -46,7 +46,7 @@ class AutoSaveManager {
             }
         } else {
             // 检查旧的存储方式
-            this.isEnabled = localStorage.getItem('autoSave') === 'true';
+            this.isEnabled = (globalThis.AnnoRecords || localStorage).getItem('autoSave') === 'true';
         }
     }
     
@@ -55,7 +55,7 @@ class AutoSaveManager {
      */
     saveSettings() {
         let settings = {};
-        const existingSettings = localStorage.getItem('settings');
+        const existingSettings = (globalThis.AnnoRecords || localStorage).getItem('settings');
         if (existingSettings) {
             try {
                 settings = JSON.parse(existingSettings);
@@ -69,10 +69,10 @@ class AutoSaveManager {
         if (this.lastSaveTime) {
             settings.lastSaveTime = this.lastSaveTime.toISOString();
         }
-        localStorage.setItem('settings', JSON.stringify(settings));
+        (globalThis.AnnoRecords || localStorage).setItem('settings', JSON.stringify(settings));
         
         // 同时保存到旧的存储位置以保持兼容性
-        localStorage.setItem('autoSave', this.isEnabled.toString());
+        (globalThis.AnnoRecords || localStorage).setItem('autoSave', this.isEnabled.toString());
     }
     
     /**

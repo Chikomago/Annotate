@@ -1122,9 +1122,11 @@ class CanvasManager {
         const clampedY = Math.max(10, Math.min(yPosition, imageHeight - 10));
         
         const oldY = dividerLine.yPosition;
+        if (clampedY === oldY) return true;
         dividerLine.yPosition = clampedY;
         this.renderDividerLine(dividerLine);
-        this.notifyDividerChange();
+        // 拖动时只移动线条，松开后再同步文本区域和持久化。
+        if (!dividerLine.isDragging) this.notifyDividerChange();
         
         // 只在拖拽结束时记录日志（避免拖拽过程中产生大量日志）
         if (!dividerLine.isDragging) {
@@ -1179,10 +1181,11 @@ class CanvasManager {
     renderDividerLine(dividerLine) {
         if (!this.dividerLinesContainer) return;
         
-        // 移除已存在的DOM元素
+        // 位置更新不重建节点，避免拖动时频繁重排和重新绑定事件。
         const existingDom = this.dividerLinesContainer.querySelector(`[data-divider-id="${dividerLine.id}"]`);
         if (existingDom) {
-            existingDom.remove();
+            existingDom.style.top = `${dividerLine.yPosition}px`;
+            return;
         }
         
         const domElement = this.createDividerLineDom(dividerLine);
@@ -1307,6 +1310,7 @@ class CanvasManager {
             dividerLine.isDragging = false;
             document.removeEventListener('mousemove', handleMouseMove);
             document.removeEventListener('mouseup', handleMouseUp);
+            if (dividerLine.yPosition !== startPosition) this.notifyDividerChange();
         };
         
         document.addEventListener('mousemove', handleMouseMove);

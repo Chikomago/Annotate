@@ -1,0 +1,61 @@
+html[data-anno-theme] {
+    background: var(--anno-canvas-900);
+    color: var(--anno-ink-100);
+}
+html[data-anno-theme] .app {
+    --workspace-bg: var(--anno-canvas-900);
+    --panel-bg: var(--anno-canvas-800);
+    --panel-border: var(--anno-canvas-700);
+    --control-bg: var(--anno-canvas-900);
+    --navigation-bg: var(--anno-canvas-950);
+}
+html[data-anno-theme="dark"] { color-scheme: dark; }
+html[data-anno-theme] :is(.brand b, .modal, .sheet-menu, .file-menu-popup, .log-tabs, .tip) {
+    background: var(--anno-canvas-800);
+    border-color: var(--anno-canvas-700);
+    color: var(--anno-ink-300);
+}
+html[data-anno-theme] :is(nav, .file-row, .action-row, .settings-header, .sheet-header, .sheet-footer, .log-panel, .log-heading) {
+    border-color: var(--anno-canvas-700);
+}
+html[data-anno-theme] :where(button, .generation-filter-mode .generation-filter-trigger, input:not([type=checkbox]):not([type=radio])) {
+    border-color: var(--anno-canvas-700);
+    color: var(--anno-ink-100);
+    background-color: var(--anno-canvas-800);
+}
+html[data-anno-theme] :is(.icon-button, .window-controls button, .text-button, .back-button, .log-heading button, nav button:not(.active)) {
+    background: transparent;
+}
+html[data-anno-theme] :is(.section-title h2, .settings-header h1, .sheet-editor, .sheet-grid th, .file-row, .generation-prompt, .execution-option, .checkbox, .field-label, .log-line, .log-heading .log-title) {
+    color: var(--anno-ink-300);
+}
+html[data-anno-theme] :where(button:hover:not(:disabled), .log-tabs button[aria-pressed=true]) {
+    background: var(--anno-accent-wash);
+    color: var(--anno-accent-500);
+}
+html[data-anno-theme] :is(.primary, .primary:hover:not(:disabled)) {
+    background: var(--anno-accent-500);
+    border-color: var(--anno-accent-500);
+    color: var(--anno-accent-900);
+}
+
+html[data-anno-theme] .app nav button {
+    background: transparent;
+    color: var(--anno-ink-300);
+}
+html[data-anno-theme] .app nav button:hover,
+html[data-anno-theme] .app nav button.active {
+    background: var(--anno-canvas-800);
+    color: var(--anno-accent-500);
+}
+html[data-anno-theme] .app :is(.window-controls button, .file-row .icon-button, .log-heading .log-title) {
+    background: transparent;
+    color: var(--anno-ink-300);
+}
+html[data-anno-theme] .app :is(.window-controls button, .file-row .icon-button, .log-heading .log-title):hover {
+    background: var(--anno-accent-wash);
+    color: var(--anno-accent-500);
+}
+html[data-anno-theme] .app :is(.field-input-row, .file-row) {
+    background: var(--control-bg);
+}

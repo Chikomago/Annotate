@@ -77,6 +77,23 @@ class DeepCanvasManager {
         this.listen($('deep-save'), 'click', () => this.saveNow());
         this.listen($('deep-complete'), 'click', async () => {
             const name = this.nameInput.value.trim() || '未命名项目';
+            if (this.project.businessProjectId) {
+                const confirmed = await modalDialog.confirm(`完成制版任务“${name}”？完成后仍可在项目详情中查看。`);
+                if (!confirmed) return;
+                if (!await this.saveNow()) {
+                    this.notify('任务内容保存失败，请检查浏览器存储空间', true);
+                    return;
+                }
+                this.project.taskStatus = 'completed';
+                this.project.completedAt = new Date().toISOString();
+                if (!this.app.projectManager.saveProject(this.project)) {
+                    this.notify('任务信息保存失败，请检查浏览器存储空间', true);
+                    return;
+                }
+                this.app.loadProjectList();
+                this.app.router.navigate('business-detail', { id: this.project.businessProjectId });
+                return;
+            }
             const confirmed = await modalDialog.confirm(`确定要将项目"${name}"标记为完成吗？\n\n完成后项目将被删除，统计数据将保留。`);
             if (!confirmed) return;
             this.deleted = true;
@@ -515,7 +532,9 @@ class DeepCanvasManager {
 
     updateStyleControls() {
         const object = this.objects.find(item => item.id === this.selectedId);
-        const visible = (this.tool === 'select' || this.editing === object) && (object?.type === 'text' || object?.type === 'rect');
+        const visible = object?.type === 'rect'
+            ? this.tool === 'select' || (this.tool === 'rectangle' && !this.draft)
+            : object?.type === 'text' && (this.tool === 'select' || this.editing === object);
         this.objectProperties.hidden = !visible;
         if (!visible) { this.hideColorPalette(); return; }
         if (!this.colorPalette.hidden && this.colorPaletteObjectId !== object.id) this.hideColorPalette();

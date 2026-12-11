@@ -33,7 +33,7 @@ except ImportError as e:
     sys.exit(1)
 
 # 应用端口配置（支持环境变量覆盖）
-APP_PORT = int(os.environ.get('ANNOTATE_PORT', 5008))
+APP_PORT = int(os.environ.get('ANNOTATE_PORT', 45387))
 
 
 def kill_port(port):
@@ -88,6 +88,9 @@ def is_port_in_use(port):
 
 def get_base_path():
     """获取应用基础路径，兼容开发环境和打包环境"""
+    assets = os.environ.get("ANNOTATE_ASSET_DIR")
+    if assets:
+        return os.path.abspath(assets)
     if getattr(sys, 'frozen', False):
         # 打包后的环境
         exe_path = os.path.realpath(sys.executable)
@@ -120,10 +123,10 @@ os.chdir(BASE_PATH)
 
 def create_app(parent_pid=None):
     """创建并配置Flask应用"""
-    app = Flask(__name__, static_folder='.')
+    app = Flask(__name__, static_folder=None)
     
     # 启用CORS支持
-    CORS(app, resources={r"/api/*": {"origins": "*"}})
+    CORS(app, resources={r"/api/(?!(?:ddas-plus|workspace|script-plugins)(?:/|$)).*": {"origins": "*"}})
 
     # 父进程监控：如果由 Tauri 启动，在请求前检查父进程是否还活着
     if parent_pid:
@@ -157,11 +160,16 @@ def create_app(parent_pid=None):
     
     # 注册API蓝图
     try:
-        from api import projects, upload, export
+        from api import projects, upload, export, file_library, runtime, ddas_plus, workspace, script_plugins, knowledge_documents
         from api.statistics import statistics_bp
         app.register_blueprint(projects.bp, url_prefix='/api/projects')
         app.register_blueprint(upload.bp, url_prefix='/api/upload')
         app.register_blueprint(export.bp, url_prefix='/api/export')
+        app.register_blueprint(file_library.bp, url_prefix='/api/files')
+        app.register_blueprint(runtime.bp, url_prefix='/api/runtime')
+        app.register_blueprint(ddas_plus.bp, url_prefix='/api/ddas-plus')
+        app.register_blueprint(workspace.bp, url_prefix='/api/workspace')
+        app.register_blueprint(script_plugins.bp, url_prefix='/api/script-plugins')
         app.register_blueprint(statistics_bp)
         print("[Annotate] API blueprints registered", flush=True)
     except ImportError as e:
@@ -177,32 +185,34 @@ def create_app(parent_pid=None):
     @app.route('/')
     def serve_index():
         """首页 - 主应用页面"""
-        return send_file('index.html')
+        return send_file(os.path.join(BASE_PATH, 'index.html'))
     
     @app.route('/index.html')
     def serve_main():
         """主应用页面（SPA入口）"""
-        return send_file('index.html')
+        return send_file(os.path.join(BASE_PATH, 'index.html'))
     
     @app.route('/js/<path:filename>')
     def serve_js(filename):
         """JavaScript文件"""
-        return send_from_directory('js', filename)
+        return send_from_directory(os.path.join(BASE_PATH, 'js'), filename)
     
     @app.route('/css/<path:filename>')
     def serve_css(filename):
         """CSS文件"""
-        return send_from_directory('css', filename)
+        return send_from_directory(os.path.join(BASE_PATH, 'css'), filename)
     
     @app.route('/assets/<path:filename>')
     def serve_assets(filename):
         """静态资源文件"""
-        return send_from_directory('assets', filename)
+        if filename == 'annotate.webmanifest':
+            return send_from_directory(os.path.join(BASE_PATH, 'assets'), filename, mimetype='application/manifest+json')
+        return send_from_directory(os.path.join(BASE_PATH, 'assets'), filename)
     
     @app.route('/data/<path:filename>')
     def serve_data(filename):
         """数据文件（如导出的文档）"""
-        return send_from_directory('data', filename)
+        return send_from_directory(os.environ.get('ANNOTATE_DATA_DIR') or os.path.join(BASE_PATH, 'data'), filename)
     
     @app.route('/api/health')
     def health_check():

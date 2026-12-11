@@ -333,4 +333,5 @@ class ProjectService:
 
 
 # 创建全局实例
-project_service = ProjectService()
+desktop_data_dir = os.environ.get('ANNOTATE_DATA_DIR')
+project_service = ProjectService(os.path.join(desktop_data_dir, 'users') if desktop_data_dir else 'data/users')

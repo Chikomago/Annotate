@@ -1,28 +1,26 @@
 {
   "$schema": "https://raw.githubusercontent.com/nickelpack/tauri/dev/crates/tauri-config-schema/schema.json",
   "productName": "Annotate",
-  "version": "2.0.3",
+  "version": "3.0.0",
   "identifier": "com.alan.annotate",
   "build": {
     "frontendDist": "frontend"
   },
   "app": {
     "withGlobalTauri": true,
-    "windows": [
-      {
-        "title": "Annotate",
-        "width": 420,
-        "height": 560,
-        "resizable": false,
-        "center": true,
-        "url": "loading.html",
-        "titleBarStyle": "Overlay",
-        "hiddenTitle": true
-      }
-    ],
-    "security": {
-      "csp": null
-    }
+    "windows": [{
+      "label": "main",
+      "title": "",
+      "titleBarStyle": "Overlay",
+      "hiddenTitle": true,
+      "visible": false,
+      "width": 1280,
+      "height": 850,
+      "minWidth": 900,
+      "minHeight": 600,
+      "center": true,
+      "url": "index.html"
+    }]
   },
   "bundle": {
     "active": true,
@@ -43,9 +41,6 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEE5MjFENTcwMzQxOTA2OTkKUldTWkJoazBjTlVocVV6bGcxcVZyRVAwaGhCcHVjUllWdG8veFhpSmtrTWQzcEY0UE14SkhJbzMK",
       "endpoints": ["https://github.com/Chikomago/Annotate/releases/latest/download/latest.json"]
-    },
-    "shell": {
-      "open": true
     }
   }
 }

@@ -5,11 +5,6 @@ on:
     branches: [main]
     tags: ['v*']
   workflow_dispatch:
-    inputs:
-      publish_to_release:
-        description: 'Add this build to the existing v2.0.3 Release'
-        type: boolean
-        default: false
 
 permissions:
   contents: write
@@ -32,32 +27,28 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
       - uses: astral-sh/setup-uv@v6
-      - name: Install Python 3.10
-        run: uv python install 3.10
-      - name: Prepare app resources (macOS)
-        if: runner.os == 'macOS'
+      - name: Install compiler and Python runtimes
+        run: |
+          python -m pip install -r requirements.txt "Nuitka>=2.8,<3" ordered-set zstandard
+          uv python install 3.10
+      - name: Compile and prepare app resources
         shell: bash
         run: |
           python_home="$("$(uv python find 3.10 --managed-python)" -c 'import sys; print(sys.prefix)')"
-          python3 scripts/prepare-ci-resources.py --python-home "$python_home"
-          uv pip install --python src-tauri/resources/python/bin/python3 --target src-tauri/resources/python/lib/python3.10/site-packages -r requirements.txt
-          src-tauri/resources/python/bin/python3 -c 'import flask, PIL, psd_tools, docx, numpy'
-      - name: Prepare app resources (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $pythonExe = (uv python find 3.10 --managed-python).Trim()
-          $pythonHome = & $pythonExe -c 'import sys; print(sys.prefix)'
-          python scripts/prepare-ci-resources.py --python-home $pythonHome
-          uv pip install --python src-tauri/resources/python/python.exe --target src-tauri/resources/python/Lib/site-packages -r requirements.txt
-          src-tauri/resources/python/python.exe -c 'import flask, PIL, psd_tools, docx, numpy'
+          python scripts/prepare-ci-resources.py --python-home "$python_home" --compile-backend
+          python scripts/check-packaged-backend.py src-tauri/resources
       - name: Install Tauri CLI
         run: npm install --global "@tauri-apps/cli@^2"
       - name: Check deep drawing tools
         run: node --test tests/deep-tool-continuity.test.js
       - name: Check rich text image storage
         run: node --test tests/rich-image-storage.test.js
+      - name: Check business project views
+        run: node --test tests/business-projects.test.js
       - name: Build macOS ARM64 app
         if: runner.os == 'macOS'
         env:
@@ -66,13 +57,13 @@ jobs:
       - name: Package macOS app
         if: runner.os == 'macOS'
         shell: bash
-        run: ditto -c -k --sequesterRsrc --keepParent src-tauri/target/${{ matrix.target }}/release/bundle/macos/Annotate.app Annotate-macOS-ARM64.zip
+        run: ditto -c -k --sequesterRsrc --keepParent "src-tauri/target/${{ matrix.target }}/release/bundle/macos/Annotate.app" Annotate-macOS-ARM64.zip
       - name: Collect macOS updater files
         if: runner.os == 'macOS'
         shell: bash
         run: |
-          cp src-tauri/target/${{ matrix.target }}/release/bundle/macos/Annotate.app.tar.gz Annotate-macOS-ARM64.app.tar.gz
-          cp src-tauri/target/${{ matrix.target }}/release/bundle/macos/Annotate.app.tar.gz.sig Annotate-macOS-ARM64.app.tar.gz.sig
+          cp "src-tauri/target/${{ matrix.target }}/release/bundle/macos/Annotate.app.tar.gz" Annotate-macOS-ARM64.app.tar.gz
+          cp "src-tauri/target/${{ matrix.target }}/release/bundle/macos/Annotate.app.tar.gz.sig" Annotate-macOS-ARM64.app.tar.gz.sig
       - name: Build Windows x64 app
         if: runner.os == 'Windows'
         env:
@@ -108,7 +99,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v') || inputs.publish_to_release
+    if: startsWith(github.ref, 'refs/tags/v')
     needs: build
     runs-on: ubuntu-latest
     steps:
@@ -123,13 +114,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ inputs.publish_to_release && 'v2.0.3' || github.ref_name }}
-          ADD_TO_EXISTING_RELEASE: ${{ inputs.publish_to_release }}
+          RELEASE_TAG: ${{ github.ref_name }}
         run: |
           python3 scripts/create-update-manifest.py dist "$GH_REPO" "$RELEASE_TAG"
-          if [ "$ADD_TO_EXISTING_RELEASE" = "true" ]; then
-            mv dist/Annotate-macOS-ARM64.zip dist/Annotate-macOS-ARM64-updater.zip
-            gh release upload "$RELEASE_TAG" dist/*
-          else
-            gh release create "$RELEASE_TAG" dist/* --title "Annotate $RELEASE_TAG" --generate-notes --verify-tag
-          fi
+          gh release create "$RELEASE_TAG" dist/* --title "Annotate $RELEASE_TAG" --generate-notes --verify-tag
