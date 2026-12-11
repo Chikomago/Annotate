@@ -10,6 +10,12 @@ import signal
 import webbrowser
 import threading
 
+# Windows may default to a legacy encoding when output is redirected to a file.
+if sys.platform == 'win32':
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, 'reconfigure'):
+            stream.reconfigure(encoding='utf-8', errors='backslashreplace')
+
 # 打印诊断信息
 print(f"[Annotate] Python: {sys.executable}", flush=True)
 print(f"[Annotate] Version: {sys.version}", flush=True)

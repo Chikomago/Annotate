@@ -38,7 +38,7 @@ def main():
         log = data / 'backend.log'
         environment = dict(os.environ, ANNOTATE_ASSET_DIR=str(assets), ANNOTATE_DATA_DIR=folder,
                            ANNOTATE_SCRIPT_PYTHON=str(interpreter), ANNOTATE_PORT=str(port),
-                           ANNOTATE_NO_AUTO_OPEN='1')
+                           ANNOTATE_NO_AUTO_OPEN='1', PYTHONIOENCODING='utf-8', PYTHONUTF8='1')
         with log.open('wb') as stream:
             child = subprocess.Popen([backend], cwd=assets, env=environment, stdout=stream, stderr=subprocess.STDOUT)
             try:
@@ -61,8 +61,8 @@ def main():
                 source, target = data / 'input.txt', data / 'output.txt'
                 source.write_text('Anno', encoding='utf-8')
                 tool = 'python-workbench'
-                def script(path, **payload):
-                    return json.loads(request(f'/api/script-plugins/{path}', {'tool': tool, **payload}, 'X-Anno-Script'))
+                def script(action, **payload):
+                    return json.loads(request(f'/api/script-plugins/{action}', {'tool': tool, **payload}, 'X-Anno-Script'))
 
                 selected_input = script('register-path', kind='input', path=str(source))['token']
                 selected_output = script('register-path', kind='output', path=str(target))['token']
