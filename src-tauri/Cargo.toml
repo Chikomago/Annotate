@@ -1,6 +1,6 @@
 [package]
 name = "annotate"
-version = "3.0.0"
+version = "3.0.1"
 edition = "2021"
 
 [lib]
@@ -11,7 +11,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["tray-icon"] }
+tauri = { version = "2", features = ["tray-icon", "image-png", "macos-private-api"] }
 tauri-plugin-updater = "2"
 tauri-plugin-autostart = "=2.5.1"
 tauri-plugin-dialog = "=2.7.2"

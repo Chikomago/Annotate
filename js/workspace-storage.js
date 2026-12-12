@@ -71,7 +71,20 @@
         async flush(key) {
             if (dirty.has(key)) queue(key);
             await writes.get(key);
-            if (enabled && dirty.has(key)) throw new Error('无法写入 Anno 数据目录');
+            if (!enabled || !dirty.has(key)) return;
+
+            // A WebView can lose the response after the backend has committed the write.
+            const expected = localStorage.getItem(key);
+            const response = await request('/records');
+            if (response.ok) {
+                const saved = (await response.json())[key] ?? null;
+                if (saved === expected && localStorage.getItem(key) === expected) {
+                    dirty.delete(key);
+                    localStorage.setItem(pendingKey, JSON.stringify([...dirty]));
+                    return;
+                }
+            }
+            throw new Error('无法确认记录已写入 Anno 数据目录');
         },
         get active() { return enabled; },
         async asset(kind, id, method = 'GET', body, importOnly = false) {

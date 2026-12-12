@@ -125,22 +125,22 @@
 
     <!-- 全局侧边栏 -->
     <aside id="sidebar"
-        class="sidebar-container w-52 flex-shrink-0 bg-sidebar-dark border-r border-gray-800 flex flex-col justify-between h-full p-4 overflow-y-auto overflow-x-hidden relative transition-all duration-300 z-50 fixed md:relative -translate-x-full md:translate-x-0">
+        class="sidebar-container w-52 flex-shrink-0 bg-sidebar-dark border-r border-gray-800 flex flex-col justify-between h-full p-4 overflow-hidden relative transition-all duration-300 z-50 fixed md:relative -translate-x-full md:translate-x-0">
         <div class="sidebar-main flex flex-col gap-6">
             <!-- 品牌标题 -->
-            <div class="flex justify-center text-center">
+            <div class="flex shrink-0 justify-center text-center">
                 <h1 class="sidebar-brand whitespace-nowrap text-lg font-bold tracking-tight leading-tight">Anno</h1>
             </div>
 
             <!-- 新建入口 -->
             <button id="new-project-btn"
-                class="flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg h-10 px-4 bg-primary transition-colors text-sm font-bold shadow-md">
+                class="flex w-full shrink-0 cursor-pointer items-center justify-center gap-2 rounded-lg h-10 px-4 bg-primary transition-colors text-sm font-bold shadow-md">
                 <span class="material-symbols-outlined text-[20px]">add</span>
                 <span class="sidebar-text truncate">新建</span>
             </button>
 
             <!-- 导航菜单 -->
-            <nav class="flex flex-col gap-2">
+            <nav class="sidebar-navigation flex flex-col gap-2">
                 <!-- 主页 -->
                 <a href="#home" id="nav-home"
                     class="nav-item flex items-center gap-3 px-3 py-2 rounded-lg text-gray-400 hover:text-white hover:bg-[#283039] cursor-pointer transition-colors">
@@ -200,7 +200,7 @@
 
     <!-- 主内容区域 -->
     <div class="window-workspace">
-        <header class="window-toolbar" aria-label="窗口工具栏">
+        <header class="window-toolbar" aria-label="窗口工具栏" data-tauri-drag-region>
             <a href="#plugins" id="window-plugin-back" aria-label="返回插件列表" title="返回插件列表" hidden>
                 <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
             </a>
@@ -229,7 +229,7 @@
     <dialog id="window-about" aria-labelledby="window-about-title">
         <h2 id="window-about-title">关于 Anno</h2>
         <dl>
-            <div><dt>版本</dt><dd>3.0.0</dd></div>
+            <div><dt>版本</dt><dd>3.0.1</dd></div>
             <div><dt>开发者</dt><dd>meiyu</dd></div>
         </dl>
         <p id="window-about-status" role="status" aria-live="polite" hidden></p>

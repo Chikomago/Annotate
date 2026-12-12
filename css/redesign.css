@@ -853,7 +853,6 @@ button:active:not(:disabled) { transform: translateY(1px); }
   display: flex;
   align-items: center;
   padding-inline: 16px 12px;
-  pointer-events: none;
 }
 .window-toolbar-actions { display: flex; gap: 6px; margin-inline-start: auto; }
 .window-toolbar :is(a, button) {
@@ -891,7 +890,14 @@ html[data-anno-title-overlay] #sidebar.w-16 { width: 84px; }
   background: var(--danger-300, #d92d3c);
 }
 
-#sidebar .sidebar-main { min-height: 0; overflow-y: auto; }
+#sidebar .sidebar-main { min-height: 0; }
+#sidebar .sidebar-navigation {
+  min-height: 0;
+  overflow: hidden auto;
+  scrollbar-width: none;
+}
+#sidebar .sidebar-navigation::-webkit-scrollbar { display: none; }
+#sidebar .sidebar-navigation > * { flex-shrink: 0; }
 #sidebar .sidebar-footer { flex: none; }
 
 #window-about {

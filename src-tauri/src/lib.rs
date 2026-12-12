@@ -1,6 +1,8 @@
 mod models;
 mod runtime_bridge;
 mod server;
+#[cfg(target_os = "macos")]
+mod menu_bar;
 mod updates;
 
 use models::AppState;
@@ -186,6 +188,10 @@ fn hide_window(app: &tauri::AppHandle) {
     let _ = app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 }
 
+#[cfg(target_os = "macos")]
+use menu_bar::ensure_tray;
+
+#[cfg(not(target_os = "macos"))]
 fn ensure_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
     use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
     use tauri::tray::TrayIconBuilder;
@@ -197,7 +203,7 @@ fn ensure_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
     let divider = PredefinedMenuItem::separator(app)?;
     let quit = MenuItem::with_id(app, "quit", "退出 Anno", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&show, &divider, &quit])?;
-    let mut builder = TrayIconBuilder::with_id("anno-controls")
+    let builder = TrayIconBuilder::with_id("anno-controls")
         .menu(&menu)
         .tooltip("Anno")
         .on_menu_event(|app, event| {
@@ -207,9 +213,10 @@ fn ensure_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
                 _ => {}
             }
         });
-    if let Some(icon) = app.default_window_icon() {
-        builder = builder.icon(icon.clone());
-    }
+    let builder = match app.default_window_icon() {
+        Some(icon) => builder.icon(icon.clone()),
+        None => builder,
+    };
     builder.build(app)?;
     Ok(())
 }

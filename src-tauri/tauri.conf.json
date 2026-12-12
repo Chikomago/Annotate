@@ -1,12 +1,13 @@
 {
   "$schema": "https://raw.githubusercontent.com/nickelpack/tauri/dev/crates/tauri-config-schema/schema.json",
   "productName": "Anno",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "identifier": "com.alan.annotate",
   "build": {
     "frontendDist": "frontend"
   },
   "app": {
+    "macOSPrivateApi": true,
     "withGlobalTauri": true,
     "windows": [{
       "label": "main",
@@ -14,6 +15,7 @@
       "titleBarStyle": "Overlay",
       "hiddenTitle": true,
       "visible": false,
+      "maximized": true,
       "width": 1280,
       "height": 850,
       "minWidth": 900,

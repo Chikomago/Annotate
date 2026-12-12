@@ -22,11 +22,15 @@ const TodoManager = {
     summaryPanel() {
         return BusinessProjects.panel(`<section id="today-todos">${this.summaryContents()}</section>`);
     },
+    pendingToday(items = this.read()) {
+        const today = this.today();
+        return items.filter(item => item && !item.done && item.dueDate === today)
+            .sort((a, b) => (a.dueTime || '23:59').localeCompare(b.dueTime || '23:59') ||
+                (b.createdAt || '').localeCompare(a.createdAt || ''));
+    },
     summaryContents() {
         const escape = BusinessProjects.escape.bind(BusinessProjects);
-        const today = this.today();
-        const pending = this.pending().filter(item => item.dueDate === today)
-            .sort((a, b) => (a.dueTime || '23:59').localeCompare(b.dueTime || '23:59'));
+        const pending = this.pendingToday();
         const rows = pending.map(item => `<div class="today-todo-row">
             <input type="checkbox" data-today-todo="${escape(item.id)}" aria-label="完成${escape(item.title)}">
             <span class="truncate">${escape(item.title)}</span>
@@ -55,7 +59,13 @@ const TodoManager = {
             }
             render();
         });
-        this.watchClock(({dayChanged}) => { if (dayChanged) render(); });
+        const onRecordsChanged = event => {
+            if (event.key === this.storageKey) render();
+        };
+        window.addEventListener('storage', onRecordsChanged);
+        this.watchClock(({dayChanged}) => { if (dayChanged) render(); }, () => {
+            window.removeEventListener('storage', onRecordsChanged);
+        });
     },
     dateKey(date) {
         return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -550,11 +560,18 @@ const TodoManager = {
             renderList();
         };
         if (this.shortcut) setDates(this.shortcutDates(this.shortcut));
+        const onRecordsChanged = event => {
+            if (event.key !== this.storageKey) return;
+            calendar.innerHTML = this.calendar(this.read());
+            renderList();
+        };
+        window.addEventListener('storage', onRecordsChanged);
         this.watchClock(({now, dayChanged}) => {
             if (!dayChanged) return renderList();
             if (this.shortcut) setDates(this.shortcutDates(this.shortcut, now));
             render();
         }, () => {
+            window.removeEventListener('storage', onRecordsChanged);
             picker.dispose();
             closeInline();
         });

@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>今日待办</title>
+    <link rel="stylesheet" href="/css/redesign.css">
+    <style>
+        *, *::before, *::after { box-sizing: border-box; }
+        html, body { background: transparent; }
+        body { margin: 0; height: 100dvh; padding: 2px 10px 12px; font: 13px/1.5 system-ui, sans-serif; }
+        main { height: 100%; display: flex; flex-direction: column; gap: 10px; padding: 14px; background: var(--canvas-800); border: 1px solid var(--canvas-700); border-radius: 18px; box-shadow: 0 5px 10px rgb(0 0 0 / 18%); }
+        h1 { margin: 0; font-size: 15px; font-weight: 650; }
+        header { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+        header nav { display: flex; align-items: center; gap: 2px; white-space: nowrap; }
+        header nav a { padding: 4px 6px; font-size: 12px; }
+        #summary { margin: 0; color: var(--ink-300); font-size: 12px; }
+        main:not([data-has-items]) #summary { flex: 1; display: grid; place-items: center; text-align: center; }
+        ul { flex: 1; min-height: 0; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+        ul:empty { display: none; }
+        li.today-todo-row { padding: 6px 8px; margin-bottom: 4px; background: var(--canvas-900); border-radius: 8px; font-size: 13px; }
+        li span { overflow-wrap: anywhere; }
+        time { color: var(--ink-300); font-variant-numeric: tabular-nums; }
+        footer { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+        a { border-radius: 7px; padding: 6px 9px; color: var(--ink-300); text-decoration: none; }
+        a:hover, a:focus-visible { background: var(--accent-wash); }
+        footer a[href="/menu-bar/open"]:hover,
+        footer a[href="/menu-bar/open"]:focus-visible { background: transparent; text-decoration: underline; }
+        #save-error { margin: 0; color: var(--danger-300); font-size: 12px; }
+    </style>
+    <script src="/js/theme-manager.js"></script>
+    <script src="/js/workspace-storage.js"></script>
+    <script src="/js/business-projects.js"></script>
+    <script src="/js/todos.js"></script>
+</head>
+<body>
+    <main aria-labelledby="title">
+        <header>
+            <h1 id="title">今日待办</h1>
+            <nav aria-label="Anno 快捷入口">
+                <a href="/menu-bar/show">打开 Anno</a>
+                <a href="/menu-bar/plugins">插件</a>
+            </nav>
+        </header>
+        <p id="summary" role="status">正在读取待办…</p>
+        <ul id="todo-list" aria-labelledby="title"></ul>
+        <p id="save-error" role="alert" hidden></p>
+        <footer>
+            <a href="/menu-bar/open">查看全部待办</a>
+            <a href="/menu-bar/quit">退出 Anno</a>
+        </footer>
+        <a id="close-panel" href="/menu-bar/close" hidden>关闭</a>
+    </main>
+    <script src="/js/menu-bar-todos.js"></script>
+</body>
+</html>
