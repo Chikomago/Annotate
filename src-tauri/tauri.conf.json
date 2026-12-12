@@ -1,7 +1,7 @@
 {
   "$schema": "https://raw.githubusercontent.com/nickelpack/tauri/dev/crates/tauri-config-schema/schema.json",
   "productName": "Anno",
-  "version": "3.0.1",
+  "version": "3.0.2",
   "identifier": "com.alan.annotate",
   "build": {
     "frontendDist": "frontend"

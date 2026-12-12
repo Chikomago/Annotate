@@ -8,6 +8,10 @@
 }
 .plugin-host[hidden], .plugin-panel[hidden] { display: none; }
 .plugin-content { display: block; width: 100%; min-height: 0; flex: 1; border: 0; }
+.plugin-content.ddas-plugin-frame {
+    align-self: center;
+    width: min(calc(100% - clamp(24px, 4vw, 64px)), 1280px);
+}
 .plugin-catalog {
     height: 100%;
     overflow-y: auto;

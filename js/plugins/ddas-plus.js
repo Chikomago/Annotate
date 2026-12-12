@@ -6,6 +6,7 @@ PluginHub.register({
     description: '从图片生成配置，批量处理 DDAS 任务。',
     mount() {
         const frame = document.createElement('iframe');
+        frame.className = 'ddas-plugin-frame';
         frame.title = 'DDAS PLUS';
         const hostRoot = document.documentElement;
         const syncTheme = () => {

@@ -45,7 +45,7 @@ def update_status():
     return jsonify(available=available, installAvailable=available and os.environ.get("ANNOTATE_UPDATE_INSTALL") != "0")
 
 
-def call_updater(action):
+def call_updater(action, data=b""):
     port = os.environ.get("ANNOTATE_BRIDGE_PORT")
     token = os.environ.get("ANNOTATE_BRIDGE_TOKEN")
     if not port or not token:
@@ -56,7 +56,7 @@ def call_updater(action):
             raise ValueError("port out of range")
         bridge_request = urllib.request.Request(
             f"http://127.0.0.1:{port}/{action}",
-            data=b"",
+            data=data,
             headers={"X-Annotate-Token": token},
             method="POST",
         )
@@ -74,7 +74,17 @@ def call_updater(action):
 
 @bp.post("/update/check")
 def check_update():
-    return call_updater("check")
+    payload = request.get_json(silent=True) if request.is_json else {}
+    prefix = payload.get("mirror", "") if isinstance(payload, dict) else None
+    if not isinstance(prefix, str):
+        return jsonify(error="请输入有效的镜像前缀"), 400
+    try:
+        encoded = prefix.encode("utf-8")
+    except UnicodeError:
+        return jsonify(error="请输入有效的镜像前缀"), 400
+    if len(encoded) > 2048:
+        return jsonify(error="镜像前缀太长"), 400
+    return call_updater("check", encoded)
 
 
 @bp.post("/update/install")

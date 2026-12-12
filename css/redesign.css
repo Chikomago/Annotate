@@ -900,9 +900,9 @@ html[data-anno-title-overlay] #sidebar.w-16 { width: 84px; }
 #sidebar .sidebar-navigation > * { flex-shrink: 0; }
 #sidebar .sidebar-footer { flex: none; }
 
-#window-about {
+:is(#window-about, #window-update-reminder) {
   width: min(360px, calc(100vw - 32px));
-  height: min(260px, calc(100dvh - 32px));
+  height: min(300px, calc(100dvh - 32px));
   overflow-y: auto;
   margin: auto;
   padding: 20px;
@@ -910,21 +910,65 @@ html[data-anno-title-overlay] #sidebar.w-16 { width: 84px; }
   border-radius: 14px;
   background: var(--canvas-800);
   color: var(--ink-100);
+  font-size: 13px;
+  line-height: 1.5;
   box-shadow: 0 16px 45px rgb(0 0 0 / 18%);
 }
-#window-about[open] { display: flex; flex-direction: column; }
-#window-about::backdrop { background: rgb(0 0 0 / 28%); }
-#window-about h2 { margin: 0 0 16px; font-size: 1rem; font-weight: 700; }
-#window-about dl > div { display: flex; justify-content: space-between; gap: 12px; padding-block: 5px; }
+:is(#window-about, #window-update-reminder)[open] { display: flex; flex-direction: column; }
+:is(#window-about, #window-update-reminder)::backdrop { background: rgb(0 0 0 / 28%); }
+:is(#window-about, #window-update-reminder) h2 { margin: 0 0 12px; font-size: 16px; font-weight: 650; }
+#window-about dl { margin: 0; }
+#window-about dl > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding-block: 3px; }
 #window-about dt { color: var(--ink-300); }
-#window-about form { display: flex; justify-content: flex-end; gap: 8px; margin-top: auto; padding-top: 12px; }
-#window-about form button { padding: 6px 10px; border-radius: 7px; background: var(--canvas-900); }
-#window-about-check:not(:disabled) { background: var(--accent-500); color: var(--accent-900); }
+#window-about dd { margin: 0; font-variant-numeric: tabular-nums; }
+.window-update-channel { display: grid; gap: 5px; margin-top: 12px; font-weight: 550; }
+.window-update-channel input {
+  width: 100%;
+  min-width: 0;
+  padding: 7px 9px;
+  border: 1px solid var(--canvas-700);
+  border-radius: 7px;
+  background: var(--canvas-900);
+  color: var(--ink-100);
+  font: inherit;
+  font-weight: 400;
+}
+:is(#window-about, #window-update-reminder) form { display: flex; justify-content: flex-end; gap: 8px; margin-top: auto; padding-top: 12px; }
+:is(#window-about, #window-update-reminder) form button {
+  min-height: 32px;
+  padding: 5px 11px;
+  border-radius: 7px;
+  background: var(--canvas-900);
+  font: inherit;
+  font-weight: 550;
+}
+:is(#window-about, #window-update-reminder) form button:focus { outline: none; box-shadow: none; }
+:is(#window-about, #window-update-reminder) form button:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
+
+#window-update-reminder {
+  width: min(460px, calc(100vw - 32px));
+  height: auto;
+  max-height: min(420px, calc(100dvh - 32px));
+}
+#window-update-reminder h2 { margin-bottom: 3px; }
+#window-update-reminder-version { margin: 0 0 12px; color: var(--ink-300); font-variant-numeric: tabular-nums; }
+#window-update-reminder section { min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+#window-update-reminder h3 { margin: 0; font-size: 12px; color: var(--ink-300); }
+#window-update-notes {
+  min-height: 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--canvas-900);
+}
 
 #new-project-btn { position: relative; justify-content: center; text-align: center; }
 #sidebar:not(.w-16) #new-project-btn .material-symbols-outlined { position: absolute; left: 14px; }
 .annotation-workspace :is(#canvas-container, #rich-text-container) { overflow-anchor: none; }
 .window-workspace:has(.workbench-topbar) { background: var(--canvas-900); }
-#window-about-status { min-height: 0; overflow: auto; overflow-wrap: anywhere; color: var(--ink-300); font-size: .875rem; margin-top: 14px; }
+#window-about-status { min-height: 0; overflow: auto; overflow-wrap: anywhere; color: var(--ink-300); margin: 10px 0 0; }
 #window-about-progress { width: 100%; margin-top: 8px; accent-color: var(--accent-500); }
 #window-about form :is(#window-about-check, #window-about-install):not(:disabled) { background: var(--accent-500); color: var(--accent-900); }
+#window-update-reminder #window-update-reminder-install:not(:disabled) { background: var(--accent-500); color: var(--accent-900); }

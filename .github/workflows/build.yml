@@ -130,8 +130,17 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          python3 scripts/create-update-manifest.py dist "$GH_REPO" "$RELEASE_TAG"
-          gh release create "$RELEASE_TAG" dist/* --title "Anno $RELEASE_TAG" --generate-notes --verify-tag
+          notes="$(mktemp)"
+          awk -v title="## ${RELEASE_TAG#v}" '
+            $0 == title { found = 1; next }
+            found && /^## / { exit }
+            found && NF { print }
+          ' CHANGELOG.md > "$notes"
+          if [[ ! -s "$notes" ]]; then
+            gh api "repos/$GH_REPO/releases/generate-notes" -f tag_name="$RELEASE_TAG" --jq .body > "$notes"
+          fi
+          python3 scripts/create-update-manifest.py dist "$GH_REPO" "$RELEASE_TAG" "$notes"
+          gh release create "$RELEASE_TAG" dist/* --title "Anno $RELEASE_TAG" --notes-file "$notes" --verify-tag
 
   add-macos-dmg:
     if: github.event_name == 'workflow_dispatch' && inputs.dmg_release_tag != ''

@@ -1,4 +1,4 @@
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::time::Duration;
 use tauri::AppHandle;
@@ -33,6 +33,7 @@ fn handle(mut stream: TcpStream, app: &AppHandle, token: &str, allow_install: bo
         }
         let request_line = line.trim_end().to_string();
         let mut authorized = false;
+        let mut content_length = 0;
         for _ in 0..40 {
             line.clear();
             if reader.read_line(&mut line).is_err() || line.len() > 8192 {
@@ -44,18 +45,29 @@ fn handle(mut stream: TcpStream, app: &AppHandle, token: &str, allow_install: bo
             if let Some(value) = line.split_once(':') {
                 if value.0.eq_ignore_ascii_case("x-annotate-token") {
                     authorized = value.1.trim() == token;
+                } else if value.0.eq_ignore_ascii_case("content-length") {
+                    match value.1.trim().parse::<usize>() {
+                        Ok(size) if size <= 2048 => content_length = size,
+                        _ => return,
+                    }
                 }
             }
         }
-        (request_line, authorized)
+        let mut body = vec![0; content_length];
+        if authorized && reader.read_exact(&mut body).is_err() {
+            return;
+        }
+        (request_line, authorized, body)
     };
 
     let (status, body) = if !request.1 {
         (403, serde_json::json!({"error": "访问被拒绝"}))
     } else {
         match request.0.as_str() {
-            "POST /check HTTP/1.1" => match tauri::async_runtime::block_on(crate::updates::check_for_update_direct(app)) {
-                Ok(version) => (200, serde_json::json!({"version": version})),
+            "POST /check HTTP/1.1" => match std::str::from_utf8(&request.2)
+                .map_err(|_| "镜像前缀无效".to_owned())
+                .and_then(|prefix| tauri::async_runtime::block_on(crate::updates::check_for_update_direct(app, prefix))) {
+                Ok(result) => (200, result),
                 Err(error) => (502, serde_json::json!({"error": error})),
             },
             "POST /progress HTTP/1.1" => match crate::updates::download_progress(app) {

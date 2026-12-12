@@ -93,8 +93,8 @@
         }
     </style>
     <script src="js/theme-manager.js?v=window-theme-1"></script>
-    <link href="css/redesign.css?v=knowledge-page-1" rel="stylesheet" />
-    <link href="css/plugins.css?v=empty-workbench-1" rel="stylesheet" />
+    <link href="css/redesign.css?v=about-layout-1" rel="stylesheet" />
+    <link href="css/plugins.css?v=ddas-width-1" rel="stylesheet" />
     <link href="css/business-workspace.css?v=knowledge-page-1" rel="stylesheet" />
     <link href="css/deep-canvas.css?v=editor-polish-1" rel="stylesheet" />
 </head>
@@ -229,15 +229,32 @@
     <dialog id="window-about" aria-labelledby="window-about-title">
         <h2 id="window-about-title">关于 Anno</h2>
         <dl>
-            <div><dt>版本</dt><dd>3.0.1</dd></div>
+            <div><dt>版本</dt><dd>3.0.2</dd></div>
             <div><dt>开发者</dt><dd>meiyu</dd></div>
         </dl>
+        <label class="window-update-channel" for="window-update-mirror">
+            <span>更新通道</span>
+            <input id="window-update-mirror" type="url" maxlength="1024" spellcheck="false"
+                autocomplete="off" placeholder="GitHub 官方（默认）">
+        </label>
         <p id="window-about-status" role="status" aria-live="polite" hidden></p>
         <progress id="window-about-progress" aria-label="更新进度" hidden></progress>
         <form method="dialog">
             <button value="close" type="submit" autofocus>关闭</button>
             <button id="window-about-check" type="button">检查更新</button>
             <button id="window-about-install" type="button" hidden>安装更新</button>
+        </form>
+    </dialog>
+    <dialog id="window-update-reminder" aria-labelledby="window-update-reminder-title">
+        <h2 id="window-update-reminder-title">发现新版本</h2>
+        <p id="window-update-reminder-version"></p>
+        <section aria-labelledby="window-update-notes-title">
+            <h3 id="window-update-notes-title">更新日志</h3>
+            <div id="window-update-notes" tabindex="0" aria-labelledby="window-update-notes-title"></div>
+        </section>
+        <form method="dialog">
+            <button value="later" autofocus>稍后</button>
+            <button id="window-update-reminder-install" type="button" hidden>安装更新</button>
         </form>
     </dialog>
     <dialog id="chrome-install-guide" aria-labelledby="chrome-install-title"
@@ -290,7 +307,7 @@
     <script src="js/resource-hub.js?v=shared-pickers-1"></script>
     <script src="js/sticky-notes.js?v=16"></script>
     <script src="js/plugins/host.js?v=4"></script>
-    <script src="js/plugins/ddas-plus.js?v=theme-2"></script>
+    <script src="js/plugins/ddas-plus.js?v=width-1"></script>
     <script src="js/plugins/code-workbench.js?v=empty-workbench-1"></script>
     <script src="js/app/project-persistence.js?v=1"></script>
     <script src="js/app/statistics.js?v=1"></script>
@@ -301,7 +318,7 @@
     <script src="js/app/settings.js?v=1"></script>
     <script src="js/app/hotkeys.js?v=1"></script>
     <script src="js/app.js?v=split-1"></script>
-    <script src="js/window-updates.js?v=editor-polish-1"></script>
+    <script src="js/window-updates.js?v=release-notes-2"></script>
 </body>
 
 </html>

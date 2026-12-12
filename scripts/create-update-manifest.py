@@ -27,6 +27,8 @@ def main() -> None:
         }
 
     manifest = {"version": tag[1:], "platforms": platforms}
+    if len(sys.argv) > 4:
+        manifest["notes"] = Path(sys.argv[4]).read_text(encoding="utf-8").strip()
     (directory / "latest.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )

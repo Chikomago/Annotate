@@ -5,6 +5,8 @@
     const checkedKey = 'annoUpdateCheckedDay';
     const versionKey = 'annoAvailableVersion';
     const reminderKey = 'annoUpdateReminderVersion';
+    const mirrorKey = 'annoUpdateMirror';
+    const retryInterval = 15 * 60 * 1000;
     const storage = {
         get(key) {
             try { return localStorage.getItem(key); } catch (_) { return null; }
@@ -18,10 +20,16 @@
         return [now.getFullYear(), now.getMonth() + 1, now.getDate()].join('-');
     };
     const about = document.getElementById('window-about');
+    const reminder = document.getElementById('window-update-reminder');
+    const reminderVersion = document.getElementById('window-update-reminder-version');
+    const reminderNotes = document.getElementById('window-update-notes');
+    const reminderInstall = document.getElementById('window-update-reminder-install');
     const checkButton = document.getElementById('window-about-check');
     const installButton = document.getElementById('window-about-install');
     const status = document.getElementById('window-about-status');
     const progress = document.getElementById('window-about-progress');
+    const mirror = document.getElementById('window-update-mirror');
+    mirror.value = storage.get(mirrorKey) || '';
     const dot = button.querySelector('[data-update-dot]');
     let checkedDay = storage.get(checkedKey);
     let rememberedVersion = storage.get(versionKey);
@@ -42,9 +50,21 @@
     };
     showVersion(rememberedVersion);
 
+    const showReminder = (version, notes, canInstall) => {
+        reminderVersion.textContent = `版本 ${version}`;
+        reminderNotes.textContent = notes?.trim() || '此版本未附更新日志。';
+        reminderInstall.hidden = !canInstall;
+        if (!reminder.open) reminder.showModal();
+    };
+
     const request = async path => {
         const method = path === 'status' || path === 'progress' ? 'GET' : 'POST';
-        const response = await fetch(`/api/runtime/update/${path}`, {method});
+        const options = {method};
+        if (path === 'check') {
+            options.headers = {'Content-Type': 'application/json'};
+            options.body = JSON.stringify({mirror: mirror.value.trim()});
+        }
+        const response = await fetch(`/api/runtime/update/${path}`, options);
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || `HTTP ${response.status}`);
         return result;
@@ -53,11 +73,13 @@
         busy = active;
         checkButton.disabled = active;
         installButton.disabled = active;
+        reminderInstall.disabled = active;
+        mirror.disabled = active;
     };
 
     const check = async (manual = false) => {
         const day = today();
-        if (busy || (!manual && (document.hidden || checkedDay === day || Date.now() - lastAttempt < 15 * 60 * 1000))) return;
+        if (busy || (!manual && (document.hidden || checkedDay === day || Date.now() - lastAttempt < retryInterval))) return;
         setBusy(true);
         lastAttempt = Date.now();
         installButton.hidden = true;
@@ -71,7 +93,7 @@
                 report('当前版本未连接更新服务。');
                 return;
             }
-            const {version} = await request('check');
+            const {version, notes} = await request('check');
             checkedDay = day;
             storage.set(checkedKey, day);
             showVersion(version);
@@ -84,7 +106,7 @@
                 ? `发现新版本 ${version}。请在发布版中安装。`
                 : `发现新版本 ${version}。安装前请先保存正在编辑的内容。`);
             if (!manual && storage.get(reminderKey) !== version) {
-                if (!about.open) about.showModal();
+                showReminder(version, notes, installAvailable !== false);
                 storage.set(reminderKey, version);
             }
         } catch (error) {
@@ -142,9 +164,26 @@
         about.showModal();
     });
     checkButton.addEventListener('click', () => void check(true));
+    mirror.addEventListener('change', () => {
+        mirror.value = mirror.value.trim();
+        storage.set(mirrorKey, mirror.value);
+        checkedDay = '';
+        lastAttempt = 0;
+        storage.set(checkedKey, '');
+        showVersion('');
+        report('');
+        installButton.hidden = true;
+        progress.hidden = true;
+    });
     installButton.addEventListener('click', () => void install());
+    reminderInstall.addEventListener('click', () => {
+        if (busy || installButton.hidden) return;
+        reminder.close();
+        if (!about.open) about.showModal();
+        void install();
+    });
     window.addEventListener('focus', () => void check());
     document.addEventListener('visibilitychange', () => void check());
-    setInterval(() => void check(), 60 * 1000);
+    setInterval(() => void check(), retryInterval);
     void check();
 })();
