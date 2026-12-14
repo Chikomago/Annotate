@@ -15,6 +15,8 @@ def main() -> None:
         "darwin-aarch64": "Annotate-macOS-ARM64.app.tar.gz",
         "windows-x86_64": "Annotate-Windows-x64-setup.exe",
     }
+    if "--macos-only" in sys.argv[5:]:
+        del assets["windows-x86_64"]
     platforms = {}
     for platform, filename in assets.items():
         artifact = directory / filename

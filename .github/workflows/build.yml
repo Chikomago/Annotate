@@ -28,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(inputs.macos_release_tag != '' && github.event_name == 'workflow_dispatch' &&
+        include: ${{ fromJSON((github.ref == 'refs/tags/v3.0.3' || (inputs.macos_release_tag != '' && github.event_name == 'workflow_dispatch')) &&
           '[{"os":"macos-15","target":"aarch64-apple-darwin","artifact":"Annotate-macOS-ARM64"}]' ||
           '[{"os":"macos-15","target":"aarch64-apple-darwin","artifact":"Annotate-macOS-ARM64"},{"os":"windows-2022","target":"x86_64-pc-windows-msvc","artifact":"Annotate-Windows-x64-installer"}]') }}
     runs-on: ${{ matrix.os }}
@@ -168,7 +168,11 @@ jobs:
           if [[ ! -s "$notes" ]]; then
             gh api "repos/$GH_REPO/releases/generate-notes" -f tag_name="$RELEASE_TAG" --jq .body > "$notes"
           fi
-          python3 scripts/create-update-manifest.py dist "$GH_REPO" "$RELEASE_TAG" "$notes"
+          manifest_options=()
+          if [[ "$RELEASE_TAG" == "v3.0.3" ]]; then
+            manifest_options+=(--macos-only)
+          fi
+          python3 scripts/create-update-manifest.py dist "$GH_REPO" "$RELEASE_TAG" "$notes" "${manifest_options[@]}"
           gh release create "$RELEASE_TAG" dist/* --title "Anno $RELEASE_TAG" --notes-file "$notes" --verify-tag
 
   add-macos-dmg:
