@@ -17,7 +17,7 @@ echo ============================================
 echo.
 
 echo [INFO] Checking Python...
-python --version
+py -3.11 --version
 if %errorlevel% neq 0 (
     echo [ERROR] Python not found
     pause
@@ -28,11 +28,14 @@ echo.
 
 REM -- Step 1: Prepare Python venv --
 if exist "%VENV_DIR%\Scripts\python.exe" (
-    echo [INFO] Venv exists, checking dependencies
+    "%VENV_DIR%\Scripts\python.exe" -c "import sys; assert sys.version_info >= (3, 11)" || (
+        echo [ERROR] Existing venv needs Python 3.11 or later. Rename venv-tauri-win and rerun.
+        exit /b 1
+    )
 ) else (
     if exist "%VENV_DIR%" rmdir /s /q "%VENV_DIR%"
     echo [INFO] Creating venv...
-    python -m venv "%VENV_DIR%"
+    py -3.11 -m venv "%VENV_DIR%"
     echo [INFO] Upgrading pip...
     "%VENV_DIR%\Scripts\python.exe" -m pip install --upgrade pip -i "%PIP_INDEX%"
 )

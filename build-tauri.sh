@@ -25,27 +25,10 @@ print_error() { echo -e "${RED}[错误]${NC} $1"; }
 
 # ── Step 1: 准备 Python 虚拟环境 ──────────────────────────
 prepare_venv() {
-    if [ -x "$STANDALONE_PYTHON/bin/python3" ] && [ -d "$VENV_DIR/lib/python3.10/site-packages/flask" ]; then
-        print_info "使用已有 Python 依赖和独立 Python 运行时"
-        return
-    fi
-    print_info "检查 Python 环境..."
-
-    local current_py=$(which python3)
-    if [[ "$current_py" == "/usr/bin/python3" ]]; then
-        local candidates=(
-            "/opt/homebrew/bin/python3.12"
-            "/opt/homebrew/bin/python3.11"
-            "/opt/homebrew/bin/python3.10"
-            "/usr/local/bin/python3.12"
-            "/usr/local/bin/python3.11"
-        )
-        for py in "${candidates[@]}"; do
-            if [ -x "$py" ]; then
-                current_py="$py"
-                break
-            fi
-        done
+    local current_py="$STANDALONE_PYTHON/bin/python3"
+    if ! PYTHON_MINOR=$("$current_py" -c 'import sys; assert sys.version_info >= (3, 11); print(f"python{sys.version_info.major}.{sys.version_info.minor}")'); then
+        print_error "请设置 ANNOTATE_STANDALONE_PYTHON，指向 Python 3.11 或更新版本的独立运行时"
+        exit 1
     fi
 
     print_info "使用 Python: $current_py"
@@ -92,9 +75,9 @@ assemble_resources() {
         exit 1
     fi
     cp -R "$STANDALONE_PYTHON/" "$RESOURCE_DIR/python/"
-    cp -R "$VENV_DIR/lib/python3.10/site-packages/." "$RESOURCE_DIR/python/lib/python3.10/site-packages/"
-    rm -rf "$RESOURCE_DIR/python/lib/python3.10/site-packages/cv2"
-    rm -rf "$RESOURCE_DIR/python/lib/python3.10/site-packages/opencv_python-"*.dist-info
+    cp -R "$VENV_DIR/lib/$PYTHON_MINOR/site-packages/." "$RESOURCE_DIR/python/lib/$PYTHON_MINOR/site-packages/"
+    rm -rf "$RESOURCE_DIR/python/lib/$PYTHON_MINOR/site-packages/cv2"
+    rm -rf "$RESOURCE_DIR/python/lib/$PYTHON_MINOR/site-packages/opencv_python-"*.dist-info
     "$RESOURCE_DIR/python/bin/python3" -c 'import flask, numpy, docx, psd_tools, PIL; import importlib.util; assert importlib.util.find_spec("cv2") is None' || {
         print_error "打包的 Python 依赖无法加载"
         exit 1

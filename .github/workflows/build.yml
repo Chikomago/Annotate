@@ -6,6 +6,10 @@ on:
     tags: ['v*']
   workflow_dispatch:
     inputs:
+      macos_release_tag:
+        description: 'Rebuild and replace macOS assets on this published release tag'
+        type: string
+        required: false
       dmg_release_tag:
         description: 'Add a macOS DMG to this published release tag'
         type: string
@@ -24,13 +28,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: macos-15
-            target: aarch64-apple-darwin
-            artifact: Annotate-macOS-ARM64
-          - os: windows-2022
-            target: x86_64-pc-windows-msvc
-            artifact: Annotate-Windows-x64-installer
+        include: ${{ fromJSON(inputs.macos_release_tag != '' && github.event_name == 'workflow_dispatch' &&
+          '[{"os":"macos-15","target":"aarch64-apple-darwin","artifact":"Annotate-macOS-ARM64"}]' ||
+          '[{"os":"macos-15","target":"aarch64-apple-darwin","artifact":"Annotate-macOS-ARM64"},{"os":"windows-2022","target":"x86_64-pc-windows-msvc","artifact":"Annotate-Windows-x64-installer"}]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -39,16 +39,16 @@ jobs:
           targets: ${{ matrix.target }}
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.10'
+          python-version: '3.11'
       - uses: astral-sh/setup-uv@v6
       - name: Install compiler and Python runtimes
         run: |
           python -m pip install -r requirements.txt "Nuitka>=2.8,<3" ordered-set zstandard
-          uv python install 3.10
+          uv python install 3.11
       - name: Compile and prepare app resources
         shell: bash
         run: |
-          python_home="$("$(uv python find 3.10 --managed-python)" -c 'import sys; print(sys.prefix)')"
+          python_home="$("$(uv python find 3.11 --managed-python)" -c 'import sys; print(sys.prefix)')"
           python scripts/prepare-ci-resources.py --python-home "$python_home" --compile-backend
           python scripts/check-packaged-backend.py src-tauri/resources
       - name: Install Tauri CLI
@@ -113,7 +113,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.macos_release_tag != '')
     needs: build
     runs-on: ubuntu-latest
     steps:
@@ -128,8 +128,37 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ inputs.macos_release_tag || github.ref_name }}
+          MACOS_REBUILD: ${{ inputs.macos_release_tag != '' && github.event_name == 'workflow_dispatch' }}
         run: |
+          if [[ "$MACOS_REBUILD" == "true" ]]; then
+            [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            gh release download "$RELEASE_TAG" --pattern latest.json --dir dist
+            python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          release_tag = os.environ["RELEASE_TAG"]
+          config = json.loads(Path("src-tauri/tauri.conf.json").read_text())
+          manifest_path = Path("dist/latest.json")
+          manifest = json.loads(manifest_path.read_text())
+          if release_tag != f"v{config['version']}" or manifest["version"] != config["version"]:
+              raise SystemExit("Release, manifest and app versions must match")
+          asset = "Annotate-macOS-ARM64.app.tar.gz"
+          signature = Path(f"dist/{asset}.sig").read_text().strip()
+          if not signature:
+              raise SystemExit("macOS update signature is empty")
+          manifest["platforms"]["darwin-aarch64"] = {
+              "url": f"https://github.com/{os.environ['GH_REPO']}/releases/download/{release_tag}/{asset}",
+              "signature": signature,
+          }
+          manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
+          PY
+            gh release upload "$RELEASE_TAG" dist/Annotate-macOS-ARM64.* --clobber
+            gh release upload "$RELEASE_TAG" dist/latest.json --clobber
+            exit
+          fi
           notes="$(mktemp)"
           awk -v title="## ${RELEASE_TAG#v}" '
             $0 == title { found = 1; next }

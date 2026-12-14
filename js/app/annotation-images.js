@@ -95,13 +95,6 @@ const AppAnnotationImages = {
                 annotationImage.classList.add('opacity-0');
                 annotationImage.classList.remove('opacity-100');
 
-                // 设置图像源
-                if (result.imageData) {
-                    annotationImage.src = result.imageData;
-                } else if (result.imageUrl) {
-                    annotationImage.src = result.imageUrl;
-                }
-
                 // 图像加载完成后自动缩放
                 annotationImage.onload = () => {
                     this.autoScaleImage(annotationImage, result.width, result.height);
@@ -121,6 +114,14 @@ const AppAnnotationImages = {
                         }
                     }
                 };
+                annotationImage.onerror = () => {
+                    imageDisplay.classList.add('hidden');
+                    uploadZone.classList.remove('hidden');
+                    this.showUploadNotification('error', '无法显示图像，请重新打开任务后再试');
+                };
+                annotationImage.src = this._annotationPreviewSource(
+                    uploadedImageData, result.width, result.height, uploadedProjectId, result.imageStored
+                );
 
                 // 保存图像数据到当前项目
                 if (uploadedProjectId && this.projectManager) {
@@ -357,6 +358,12 @@ const AppAnnotationImages = {
      * 显示图像
      * @private
      */
+    _annotationPreviewSource(imageData, width, height, projectId, stored) {
+        return stored && projectId && Math.max(width || 0, height || 0) > 8192
+            ? `/api/projects/${encodeURIComponent(projectId)}/image?preview=1`
+            : imageData;
+    },
+
     _displayImage(imageData, imageWidth, imageHeight, project = null) {
         const uploadZone = document.getElementById('image-upload-zone');
         const imageDisplay = document.getElementById('image-display');
@@ -368,8 +375,6 @@ const AppAnnotationImages = {
 
             // 确保图像初始隐藏，避免闪烁
             annotationImage.classList.add('opacity-0');
-
-            annotationImage.src = imageData;
 
             // 在注册回调前，捕获当前时刻对应的 projectId 和管理器实例。
             // 这样即使用户在图像加载期间切换了项目，回调也不会操作错误的项目。
@@ -502,8 +507,15 @@ const AppAnnotationImages = {
 
             // 添加错误处理
             annotationImage.onerror = () => {
+                if (this.currentProjectId !== capturedProjectId) return;
                 this.isLoadingProject = false;
+                imageDisplay.classList.add('hidden');
+                uploadZone.classList.remove('hidden');
+                this.showUploadNotification('error', '无法显示图像，请重新打开任务后再试');
             };
+            annotationImage.src = this._annotationPreviewSource(
+                imageData, imageWidth, imageHeight, capturedProjectId, project?.imageOnServer
+            );
         } else {
             this.isLoadingProject = false;
         }

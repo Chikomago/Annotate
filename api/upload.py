@@ -6,6 +6,7 @@
 """
 import logging
 import base64
+from time import monotonic
 from flask import Blueprint, request, jsonify
 from services.image_processing_service import image_processing_service
 from services.project_image_store import save_image
@@ -61,7 +62,9 @@ def upload_image():
         # 获取项目ID（可选）
         project_id = request.form.get('projectId')
         
-        logger.info(f"开始处理上传文件: {file.filename}, 项目ID: {project_id}")
+        started = monotonic()
+        logger.info("收到图像上传：任务=%s 文件=%r 请求字节=%s",
+                    project_id, file.filename, request.content_length)
         
         # 处理图像
         result = image_processing_service.process_upload(file, project_id)
@@ -72,6 +75,7 @@ def upload_image():
                     image_bytes = base64.b64decode(result['imageData'].split(',', 1)[1])
                     save_image(project_id, image_bytes)
                     result['imageStored'] = True
+                    logger.info("项目原图已保存：任务=%s 图像字节=%d", project_id, len(image_bytes))
                 except (OSError, ValueError) as error:
                     logger.exception('保存项目图像失败: %s', error)
                     return jsonify({
@@ -79,8 +83,14 @@ def upload_image():
                         'message': '图像处理完成，但保存到本地文件失败。请检查可用空间或目录权限。',
                         'errorCode': 'IMAGE_SAVE_ERROR'
                     }), 500
-            logger.info(f"文件上传成功: {file.filename}")
-            return jsonify(result), 200
+            response = jsonify(result)
+            logger.info(
+                "上传图像响应已就绪：任务=%s HTTP=%d 格式=%s 尺寸=%dx%d 响应字节=%s 耗时=%.0fms",
+                project_id, response.status_code, result['originalFormat'],
+                result['width'], result['height'], response.content_length,
+                (monotonic() - started) * 1000,
+            )
+            return response
         else:
             logger.warning(f"文件上传失败: {file.filename}, 错误: {result.get('message')}")
             return jsonify(result), 400

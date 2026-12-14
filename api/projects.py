@@ -2,11 +2,17 @@
 项目管理API端点
 需求: 12.3, 12.4
 """
+import io
+import logging
+from time import monotonic
+
 from flask import Blueprint, request, jsonify, send_file
+from PIL import Image
 from services.project_service import project_service
 from services.project_image_store import image_path
 
 bp = Blueprint('projects', __name__)
+logger = logging.getLogger(__name__)
 
 
 @bp.route('/<project_id>/image', methods=['GET', 'DELETE'])
@@ -18,10 +24,32 @@ def get_project_image(project_id):
     if request.method == 'DELETE':
         path.unlink(missing_ok=True)
         return jsonify({'success': True})
+    started = monotonic()
+    preview = request.args.get('preview') == '1'
+    variant = '预览' if preview else '原图'
+    logger.info("收到图像读取请求：任务=%s 类型=%s", project_id, variant)
     if not path.is_file():
+        logger.warning("图像读取失败：任务=%s 类型=%s HTTP=404 原图不存在", project_id, variant)
         return jsonify({'message': '图像不存在'}), 404
-    response = send_file(path, mimetype='image/png', conditional=False)
+    source = path
+    try:
+        if preview:
+            source = io.BytesIO()
+            with Image.open(path) as image:
+                original_size = image.size
+                image.thumbnail((8192, 8192), Image.Resampling.LANCZOS)
+                image.save(source, format='PNG')
+                logger.info("图像预览已生成：任务=%s 原图尺寸=%s 预览尺寸=%s",
+                            project_id, original_size, image.size)
+            source.seek(0)
+        response = send_file(source, mimetype='image/png', conditional=False)
+    except OSError:
+        logger.exception("无法生成图像响应：任务=%s 类型=%s", project_id, variant)
+        raise
     response.headers['Cache-Control'] = 'no-store'
+    logger.info("图像响应已就绪：任务=%s 类型=%s HTTP=%d MIME=%s 响应字节=%s 耗时=%.0fms",
+                project_id, variant, response.status_code, response.mimetype,
+                response.content_length, (monotonic() - started) * 1000)
     return response
 
 

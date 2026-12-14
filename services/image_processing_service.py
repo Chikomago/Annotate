@@ -245,9 +245,9 @@ class ImageProcessingService:
                 logger.error(f"PSD文件解析失败: {str(e)}")
                 raise PSDConversionError(f"PSD文件解析失败: 文件可能已损坏或使用了不支持的特性")
             
-            # 合成图像
+            # 优先读取文件保存的平面图。
             try:
-                image = psd.composite()
+                image = self._read_photoshop_image(psd)
                 if image is None:
                     raise PSDConversionError("PSD文件合成失败: 无法生成预览图像")
             except Exception as e:
@@ -312,9 +312,9 @@ class ImageProcessingService:
                 logger.error(f"PSB文件解析失败: {str(e)}")
                 raise PSDConversionError(f"PSB文件解析失败: 文件可能已损坏或使用了不支持的特性")
             
-            # 合成图像
+            # 优先读取文件保存的平面图。
             try:
-                image = psd.composite()
+                image = self._read_photoshop_image(psd)
                 if image is None:
                     raise PSDConversionError("PSB文件合成失败: 无法生成预览图像")
             except Exception as e:
@@ -349,6 +349,20 @@ class ImageProcessingService:
             logger.exception(f"PSB转换发生未知错误: {str(e)}")
             raise PSDConversionError(f"PSB转换失败: {str(e)}")
     
+    @staticmethod
+    def _read_photoshop_image(psd):
+        if psd.has_preview():
+            try:
+                image = psd.topil()
+            except (OSError, ValueError) as error:
+                logger.warning("读取 Photoshop 内嵌图失败: %s", error)
+            else:
+                if image is not None:
+                    logger.info("已读取 Photoshop 内嵌图：尺寸=%s", image.size)
+                    return image
+        logger.info("开始合成 Photoshop 图层")
+        return psd.composite(ignore_preview=True)
+
     def _validate_psd_header(self, file_content: bytes) -> bool:
         """
         验证PSD文件头
