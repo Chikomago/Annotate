@@ -1,3 +1,8 @@
+if (!globalThis.__annoSticky && typeof globalThis.__TAURI_INTERNALS__?.invoke === 'function') {
+    globalThis.__annoSticky = (action, payload) =>
+        globalThis.__TAURI_INTERNALS__.invoke('anno_sticky', {action, ...payload});
+}
+
 const StickyNotes = {
     prefix: 'sticky_note_',
     desktopPadId: '00000000-0000-4000-8000-000000000001',

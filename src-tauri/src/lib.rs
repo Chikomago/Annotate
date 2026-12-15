@@ -4,6 +4,9 @@ mod server;
 #[cfg(target_os = "macos")]
 mod menu_bar;
 mod updates;
+mod sticky;
+
+const PORT: u16 = 45387;
 
 use models::AppState;
 use server::{is_flask_running, is_port_in_use, spawn_flask, get_app_dir, cleanup_flask};
@@ -20,7 +23,7 @@ pub fn run() {
         log_to_file(&msg);
     }));
 
-    let port = 45387u16;
+    let port = PORT;
 
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -28,7 +31,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(updates::PendingUpdate::default())
         .manage(AppState::new(port))
-        .invoke_handler(tauri::generate_handler![autostart_enabled, set_autostart])
+        .invoke_handler(tauri::generate_handler![autostart_enabled, set_autostart, sticky::anno_sticky])
         .setup(move |app| {
             let handle = app.handle().clone();
             if let Ok(log_dir) = app.path().app_log_dir() {

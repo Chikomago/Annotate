@@ -11,6 +11,7 @@ const AppHotkeys = {
         }
 
         this._globalHotkeyHandler = (e) => {
+            if (e.defaultPrevented) return;
             // 如果正在输入文本，不处理热键（除了特定的组合键）
             const activeElement = document.activeElement;
             const isTyping = activeElement && (
@@ -25,6 +26,8 @@ const AppHotkeys = {
 
             // 检查是否匹配任何热键
             for (const [actionId, config] of Object.entries(hotkeys)) {
+                if (actionId.startsWith('deep-')) continue;
+                if (this.deepCanvasManager && (config.group === '标注工具' || config.group === '富文本工具')) continue;
                 if (this.matchHotkey(e, config)) {
                     // 如果正在输入，只允许带修饰键的热键
                     if (isTyping && !config.ctrl && !config.alt) {
@@ -45,7 +48,7 @@ const AppHotkeys = {
     /**
      * 获取热键配置
      */
-    getHotkeyConfig() {
+    getHotkeyConfig(defaultsOnly = false) {
         // 默认热键配置 - 全部为空，用户自行设置
         const defaultHotkeys = {
             // 标注工具
@@ -64,10 +67,19 @@ const AppHotkeys = {
             'richtext-fontsize-up': { key: '', code: '', ctrl: false, alt: false, shift: false, label: '增大字号', group: '富文本工具' },
             'richtext-fontsize-down': { key: '', code: '', ctrl: false, alt: false, shift: false, label: '减小字号', group: '富文本工具' },
             'richtext-quick-text': { key: '', code: '', ctrl: false, alt: false, shift: false, label: '快捷文本', group: '富文本工具' },
+            'deep-select': { key: 'v', code: 'KeyV', ctrl: false, alt: false, shift: false, label: '选择', group: '深绘' },
+            'deep-rectangle': { key: 'r', code: 'KeyR', ctrl: false, alt: false, shift: false, label: '矩形', group: '深绘' },
+            'deep-text': { key: 't', code: 'KeyT', ctrl: false, alt: false, shift: false, label: '文字', group: '深绘' },
+            'deep-import': { key: 'i', code: 'KeyI', ctrl: false, alt: false, shift: false, label: '导入图片', group: '深绘' },
+            'deep-zoom-in': { key: '=', code: 'Equal', ctrl: true, alt: false, shift: false, label: '放大', group: '深绘' },
+            'deep-zoom-out': { key: '-', code: 'Minus', ctrl: true, alt: false, shift: false, label: '缩小', group: '深绘' },
+            'deep-align-text': { key: '', code: '', ctrl: false, alt: false, shift: false, label: '自动排版', group: '深绘' },
             // 任务操作
             'save': { key: '', code: '', ctrl: false, alt: false, shift: false, label: '保存', group: '任务操作' },
             'export': { key: '', code: '', ctrl: false, alt: false, shift: false, label: '导出', group: '任务操作' }
         };
+
+        if (defaultsOnly) return defaultHotkeys;
 
         // 加载已保存的热键配置，只合并热键设置，保留默认的 label 和 group
         const savedHotkeys = JSON.parse((globalThis.AnnoRecords || localStorage).getItem('hotkeys') || '{}');
@@ -203,7 +215,8 @@ const AppHotkeys = {
                 document.getElementById('quick-text-btn')?.click();
                 break;
             case 'save':
-                this.handleManualSave();
+                if (this.deepCanvasManager) void this.deepCanvasManager.saveNow('manual');
+                else this.handleManualSave();
                 break;
             case 'export':
                 document.getElementById('export-btn')?.click();
@@ -251,31 +264,8 @@ const AppHotkeys = {
         // 检测是否是 Mac
         const isMac = navigator.platform.toUpperCase().indexOf('MAC') >= 0 || navigator.userAgent.toUpperCase().indexOf('MAC') >= 0;
 
-        // 默认热键配置 - 全部为空
-        const defaultHotkeys = {
-            // 标注工具
-            'tool-rectangle': { key: '', code: '', ctrl: false, alt: false, shift: false, label: '矩形工具', group: '标注工具' },
-            'tool-text': { key: '', code: '', ctrl: false, alt: false, shift: false, label: '文本工具', group: '标注工具' },
-            'tool-step': { key: '', code: '', ctrl: false, alt: false, shift: false, label: '步骤标注', group: '标注工具' },
-            'tool-divider': { key: '', code: '', ctrl: false, alt: false, shift: false, label: '分割线工具', group: '标注工具' },
-            'tool-image-box': { key: '', code: '', ctrl: false, alt: false, shift: false, label: '图片框工具', group: '标注工具' },
-            'tool-clear': { key: '', code: '', ctrl: false, alt: false, shift: false, label: '清除所有', group: '标注工具' },
-            'tool-undo': { key: '', code: '', ctrl: false, alt: false, shift: false, label: '撤销', group: '标注工具' },
-            'tool-redo': { key: '', code: '', ctrl: false, alt: false, shift: false, label: '重做', group: '标注工具' },
-            'draw-color-cycle': { key: '', code: '', ctrl: false, alt: false, shift: false, label: '切换颜色', group: '标注工具' },
-            // 富文本工具
-            'richtext-color': { key: '', code: '', ctrl: false, alt: false, shift: false, label: '文本颜色', group: '富文本工具' },
-            'richtext-fontsize-up': { key: '', code: '', ctrl: false, alt: false, shift: false, label: '增大字号', group: '富文本工具' },
-            'richtext-fontsize-down': { key: '', code: '', ctrl: false, alt: false, shift: false, label: '减小字号', group: '富文本工具' },
-            'richtext-quick-text': { key: '', code: '', ctrl: false, alt: false, shift: false, label: '快捷文本', group: '富文本工具' },
-            // 任务操作
-            'save': { key: '', code: '', ctrl: false, alt: false, shift: false, label: '保存', group: '任务操作' },
-            'export': { key: '', code: '', ctrl: false, alt: false, shift: false, label: '导出', group: '任务操作' }
-        };
-
-        // 加载已保存的热键配置
-        const savedHotkeys = JSON.parse((globalThis.AnnoRecords || localStorage).getItem('hotkeys') || '{}');
-        const hotkeys = { ...defaultHotkeys, ...savedHotkeys };
+        const defaultHotkeys = this.getHotkeyConfig(true);
+        const hotkeys = this.getHotkeyConfig();
 
         // 按分组组织热键
         const groups = {};

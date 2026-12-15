@@ -56,3 +56,61 @@ test('text tool creates a second text object without being selected again', () =
     assert.equal(manager.tool, 'text');
     assert.deepEqual(Array.from(manager.objects, object => object.type), ['text', 'text']);
 });
+
+test('matching tools edit an existing object without creating a duplicate', () => {
+    for (const [tool, type] of [['text', 'text'], ['rectangle', 'rect']]) {
+        const manager = managerFor(tool);
+        const object = {id: 'existing', type, x: 10, y: 10, w: 40, h: 30};
+        manager.objects.push(object);
+        manager.hitTest = DeepCanvasManager.prototype.hitTest;
+        let edited;
+        manager.startTextEdit = target => { edited = target; };
+        manager.pointerDown(pointer(manager, 20, 20));
+        assert.equal(manager.selectedId, object.id);
+        assert.equal(manager.objects.length, 1);
+        assert.equal(manager.draft, undefined);
+        assert.equal(type === 'text' ? edited : manager.drag.object, object);
+    }
+});
+
+test('automatic text layout uses the first text position and preserves heights', () => {
+    const manager = managerFor('select');
+    manager.objects = [
+        {type: 'text', x: 80, y: 70},
+        {type: 'image', x: 40, y: 20},
+        {type: 'text', x: 100, y: 30},
+    ];
+    let snapshots = 0;
+    manager.snapshot = () => { snapshots++; };
+    manager.alignText();
+    manager.alignText();
+    assert.deepEqual(manager.objects.map(({x, y}) => [x, y]), [[80, 70], [40, 20], [80, 30]]);
+    assert.equal(snapshots, 1);
+});
+
+test('manual and automatic saves create distinct history versions', async () => {
+    const manager = managerFor('select');
+    const calls = [];
+    manager.viewReady = true;
+    manager.project = {id: 'project_test'};
+    manager.objects = [{type: 'text', text: '示例', x: 10, y: 20}];
+    manager.writeQueue = Promise.resolve();
+    manager.notify = () => {};
+    manager.app = {
+        showSaveNotification() {},
+        projectManager: {
+            async saveDeepScene() { return true; },
+            saveProject() { return true; },
+            async saveDeepSnapshot(id, scene, type) {
+                calls.push([id, scene.objects[0].text, type]);
+                return true;
+            },
+        },
+    };
+    assert.equal(await manager.saveNow('auto'), true);
+    assert.equal(await manager.saveNow('manual'), true);
+    assert.deepEqual(calls, [
+        ['project_test', '示例', 'auto'],
+        ['project_test', '示例', 'manual'],
+    ]);
+});

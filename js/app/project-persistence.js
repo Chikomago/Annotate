@@ -270,13 +270,14 @@ const AppProjectPersistence = {
     /**
      * 显示历史记录弹窗
      */
-    showHistoryModal() {
-        if (!this.currentProjectId || !this.projectManager) {
+    showHistoryModal(deep = null) {
+        const projectId = deep?.project.id || this.currentProjectId;
+        if (!projectId || !this.projectManager) {
             modalDialog.alert('请先选择一个项目');
             return;
         }
 
-        const history = this.projectManager.getProjectHistory(this.currentProjectId);
+        const history = this.projectManager.getProjectHistory(projectId);
 
         // 创建弹窗
         const modal = document.createElement('div');
@@ -284,7 +285,7 @@ const AppProjectPersistence = {
         modal.innerHTML = `
             <div class="history-dialog rounded-xl shadow-2xl w-[500px] max-h-[70vh] flex flex-col">
                 <div class="history-dialog-header flex items-center justify-between p-4 border-b">
-                    <h3 class="font-medium">保存历史记录</h3>
+                    <h3 class="font-medium">${deep ? '深绘历史记录' : '保存历史记录'}</h3>
                     <button id="close-history-modal" class="history-close" aria-label="关闭历史记录">
                         <span class="material-symbols-outlined">close</span>
                     </button>
@@ -317,7 +318,7 @@ const AppProjectPersistence = {
         });
 
         // 绑定列表事件
-        this._bindHistoryListEvents(modal);
+        this._bindHistoryListEvents(modal, projectId, deep);
 
         // 清除历史记录按钮
         const clearBtn = modal.querySelector('#clear-history-btn');
@@ -325,7 +326,7 @@ const AppProjectPersistence = {
             clearBtn.addEventListener('click', async () => {
                 const confirmed = await modalDialog.confirm('确定要清除所有历史记录吗？此操作不可恢复。');
                 if (confirmed) {
-                    this.projectManager.clearProjectHistory(this.currentProjectId);
+                    this.projectManager.clearProjectHistory(projectId);
                     modal.remove();
                     this.showSaveNotification('success', '历史记录已清除');
                 }
@@ -387,7 +388,7 @@ const AppProjectPersistence = {
      * @param {HTMLElement} modal - 弹窗元素
      * @private
      */
-    _bindHistoryListEvents(modal) {
+    _bindHistoryListEvents(modal, projectId = this.currentProjectId, deep = null) {
         const container = modal.querySelector('#history-list-container');
         if (!container) return;
 
@@ -395,9 +396,20 @@ const AppProjectPersistence = {
         container.querySelectorAll('.restore-btn').forEach(btn => {
             btn.addEventListener('click', async () => {
                 const snapshotId = btn.dataset.snapshotId;
-                const confirmed = await modalDialog.confirm('确定要恢复到此时间点吗？当前未保存的更改将会丢失。');
+                const confirmed = await modalDialog.confirm(deep
+                    ? '恢复这个历史版本？当前画布会被替换，本次恢复可以撤销。'
+                    : '确定要恢复到此时间点吗？当前未保存的更改将会丢失。');
                 if (confirmed) {
-                    this.restoreFromSnapshot(snapshotId);
+                    if (deep) {
+                        try {
+                            if (!await deep.restoreHistory(snapshotId)) throw new Error('无法读取或保存历史版本');
+                        } catch (error) {
+                            modalDialog.alert(error.message);
+                            return;
+                        }
+                    } else {
+                        this.restoreFromSnapshot(snapshotId);
+                    }
                     modal.remove();
                 }
             });
@@ -409,11 +421,11 @@ const AppProjectPersistence = {
                 const snapshotId = btn.dataset.snapshotId;
                 const confirmed = await modalDialog.confirm('确定要删除此记录吗？');
                 if (confirmed) {
-                    this.projectManager.deleteProjectSnapshot(this.currentProjectId, snapshotId);
+                    this.projectManager.deleteProjectSnapshot(projectId, snapshotId);
                     // 重新渲染列表
-                    const history = this.projectManager.getProjectHistory(this.currentProjectId);
+                    const history = this.projectManager.getProjectHistory(projectId);
                     container.innerHTML = this._renderHistoryList(history);
-                    this._bindHistoryListEvents(modal);
+                    this._bindHistoryListEvents(modal, projectId, deep);
 
                     // 如果没有记录了，隐藏清除按钮
                     if (history.length === 0) {

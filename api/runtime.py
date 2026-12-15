@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -10,6 +11,7 @@ from flask import Blueprint, jsonify, request
 
 
 bp = Blueprint("runtime", __name__)
+ANSI_COLOR = re.compile(r"\x1b\[[0-9;]*m")
 
 
 @bp.before_request
@@ -34,7 +36,7 @@ def get_log():
             source.seek(0, 2)
             source.seek(max(0, source.tell() - 131072))
             data = source.read().decode("utf-8", errors="replace")
-        return jsonify(available=True, lines=data.splitlines()[-200:])
+        return jsonify(available=True, lines=ANSI_COLOR.sub("", data).splitlines()[-200:])
     except OSError:
         return jsonify(available=False, lines=[])
 

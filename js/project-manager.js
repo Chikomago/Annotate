@@ -634,7 +634,7 @@ class ProjectManager {
      * @param {string} saveType - 保存类型 ('manual' | 'auto')
      * @returns {boolean} 是否保存成功
      */
-    saveProjectSnapshot(projectId, saveType = 'manual') {
+    saveProjectSnapshot(projectId, saveType = 'manual', data = null) {
         if (!projectId) return false;
         
         try {
@@ -642,23 +642,14 @@ class ProjectManager {
             if (!project) return false;
             
             const historyKey = `project_history_${projectId}`;
-            const historyData = (globalThis.AnnoRecords || localStorage).getItem(historyKey);
-            let history = [];
-            
-            if (historyData) {
-                try {
-                    history = JSON.parse(historyData);
-                } catch (e) {
-                    history = [];
-                }
-            }
+            const history = this.getProjectHistory(projectId);
             
             // 创建快照（不包含图像数据，太大了）
             const snapshot = {
-                id: 'snapshot_' + Date.now(),
+                id: data?.deepSceneId || 'snapshot_' + Date.now(),
                 timestamp: new Date().toISOString(),
                 saveType: saveType,
-                data: {
+                data: data || {
                     drawingElements: project.drawingElements || [],
                     dividerLines: project.dividerLines || [],
                     textBoxes: project.textBoxes || []
@@ -669,14 +660,25 @@ class ProjectManager {
             history.unshift(snapshot);
             
             // 限制历史记录数量（最多保留20条）
-            if (history.length > 20) {
-                history = history.slice(0, 20);
-            }
-            
-            (globalThis.AnnoRecords || localStorage).setItem(historyKey, JSON.stringify(history));
+            (globalThis.AnnoRecords || localStorage).setItem(historyKey, JSON.stringify(history.slice(0, 20)));
+            this.removeDeepSnapshotAssets(history.slice(20));
             return true;
         } catch (e) {
             return false;
+        }
+    }
+
+    async saveDeepSnapshot(projectId, scene, saveType) {
+        const id = `${projectId}_snapshot_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+        if (!await this.saveDeepScene(id, scene)) return false;
+        if (this.saveProjectSnapshot(projectId, saveType, {deepSceneId: id})) return true;
+        await this.deleteDeepScene(id);
+        return false;
+    }
+
+    removeDeepSnapshotAssets(snapshots) {
+        for (const item of snapshots) {
+            if (item.data?.deepSceneId) void this.deleteDeepScene(item.data.deepSceneId).catch(console.error);
         }
     }
     
@@ -693,7 +695,8 @@ class ProjectManager {
             const historyData = (globalThis.AnnoRecords || localStorage).getItem(historyKey);
             
             if (historyData) {
-                return JSON.parse(historyData);
+                const history = JSON.parse(historyData);
+                return Array.isArray(history) ? history : [];
             }
             return [];
         } catch (e) {
@@ -746,7 +749,9 @@ class ProjectManager {
         
         try {
             const historyKey = `project_history_${projectId}`;
+            const history = this.getProjectHistory(projectId);
             (globalThis.AnnoRecords || localStorage).removeItem(historyKey);
+            this.removeDeepSnapshotAssets(history);
             return true;
         } catch (e) {
             return false;
@@ -768,10 +773,9 @@ class ProjectManager {
             
             if (!historyData) return false;
             
-            let history = JSON.parse(historyData);
-            history = history.filter(item => item.id !== snapshotId);
-            
-            (globalThis.AnnoRecords || localStorage).setItem(historyKey, JSON.stringify(history));
+            const history = this.getProjectHistory(projectId);
+            (globalThis.AnnoRecords || localStorage).setItem(historyKey, JSON.stringify(history.filter(item => item.id !== snapshotId)));
+            this.removeDeepSnapshotAssets(history.filter(item => item.id === snapshotId));
             return true;
         } catch (e) {
             return false;

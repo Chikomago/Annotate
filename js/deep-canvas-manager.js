@@ -1,5 +1,9 @@
 /** A lightweight, unbounded world-coordinate canvas for deep drawing tasks. */
 class DeepCanvasManager {
+    static taskViews = new Map();
+    static drafts = new Map();
+    static fontSizeKey = 'annoDeepFontSize';
+
     constructor(app, project) {
         this.app = app;
         this.project = project;
@@ -11,7 +15,11 @@ class DeepCanvasManager {
         this.minimapThumbs = new Map();
         this.view = { x: 0, y: 0, zoom: 1 };
         this.tool = 'select';
-        this.defaultFontSize = 50;
+        this.defaultFontSize = 32;
+        try {
+            const savedSize = Number(localStorage.getItem(DeepCanvasManager.fontSizeKey));
+            if (savedSize >= 8 && savedSize <= 200) this.defaultFontSize = savedSize;
+        } catch (_) { /* Storage may be unavailable. */ }
         this.defaultStrokeWidth = 5;
         this.defaultColor = '#287db4';
         this.selectedId = null;
@@ -21,7 +29,14 @@ class DeepCanvasManager {
         this.redoStack = [];
         this.writeQueue = Promise.resolve();
         this.revision = 0;
-        this.saveTimer = null;
+        this.savedRevision = 0;
+        this.saveTimer = setInterval(() => {
+            const editingChanged = this.editing && this.editor.value.trim() !==
+                (this.savedEdit?.id === this.editing.id ? this.savedEdit.text : this.editOriginal);
+            if (!this.saving && this.autoSaveEnabled() && (editingChanged || this.revision !== this.savedRevision)) {
+                void this.saveNow('auto');
+            }
+        }, 60_000);
         this.disposed = false;
         this.spaceHeld = false;
         this.navigationLocked = false;
@@ -40,9 +55,20 @@ class DeepCanvasManager {
             this.notify('画布读取失败，请先检查本地存储', true);
         }
         if (scene?.objects) this.objects = scene.objects;
+        const draft = DeepCanvasManager.drafts.get(this.project.id);
+        if (draft) {
+            this.objects = draft;
+            DeepCanvasManager.drafts.delete(this.project.id);
+            this.revision++;
+        }
         for (const object of this.objects) if (object.type === 'image') this.getImage(object.src);
         this.updateEmpty();
-        if (this.objects.length) {
+        const savedView = DeepCanvasManager.taskViews.get(this.project.id);
+        this.viewReady = true;
+        if (savedView) {
+            this.view = { ...savedView };
+            this.render();
+        } else if (this.objects.length) {
             if (this.objects.some(object => object.type === 'image')) this.locateImage();
             else this.fit();
         }
@@ -74,7 +100,8 @@ class DeepCanvasManager {
             this.app.projectManager.saveProject(this.project);
             this.app.loadProjectList();
         });
-        this.listen($('deep-save'), 'click', () => this.saveNow());
+        this.listen($('deep-save'), 'click', () => this.saveNow('manual'));
+        this.listen($('deep-history'), 'click', () => this.app.showHistoryModal(this));
         this.listen($('deep-complete'), 'click', async () => {
             const name = this.nameInput.value.trim() || '未命名项目';
             if (this.project.businessProjectId) {
@@ -97,7 +124,7 @@ class DeepCanvasManager {
             const confirmed = await modalDialog.confirm(`确定要将项目"${name}"标记为完成吗？\n\n完成后项目将被删除，统计数据将保留。`);
             if (!confirmed) return;
             this.deleted = true;
-            clearTimeout(this.saveTimer);
+            clearInterval(this.saveTimer);
             await this.writeQueue;
             this.app.addStatisticsRecord(this.project.id, name, 'completed');
             if (this.app.deleteProject(this.project.id)) {
@@ -108,7 +135,7 @@ class DeepCanvasManager {
         this.listen($('deep-delete'), 'click', async () => {
             if (!await modalDialog.confirm('确定要删除此任务吗？此操作不可撤销。')) return;
             this.deleted = true;
-            clearTimeout(this.saveTimer);
+            clearInterval(this.saveTimer);
             await this.writeQueue;
             this.app.deleteProject(this.project.id);
             this.app.router.navigate('home');
@@ -171,9 +198,11 @@ class DeepCanvasManager {
             (this.editing ? this.editor : this.colorTrigger).focus({ preventScroll: true });
         });
         this.listen($('deep-font-size'), 'change', event => {
-            const size = Math.max(8, Math.min(200, Number(event.target.value) || 50));
+            const size = Math.max(8, Math.min(200, Number(event.target.value) || this.defaultFontSize));
             event.target.value = size;
             this.defaultFontSize = size;
+            try { localStorage.setItem(DeepCanvasManager.fontSizeKey, String(size)); }
+            catch (_) { /* Keep the size for this task when storage is unavailable. */ }
             const object = this.objects.find(item => item.id === this.selectedId && item.type === 'text');
             if (!object || object.fontSize === size) return;
             this.snapshot();
@@ -193,6 +222,7 @@ class DeepCanvasManager {
             this.changed();
         });
         this.listen($('deep-undo'), 'click', () => this.undo());
+        this.listen($('deep-align-text'), 'click', () => this.alignText());
         this.listen($('deep-redo'), 'click', () => this.redo());
         this.listen($('deep-zoom-in'), 'click', () => this.zoomAt(1.25, { x: this.viewport.clientWidth / 2, y: this.viewport.clientHeight / 2 }));
         this.listen($('deep-zoom-out'), 'click', () => this.zoomAt(.8, { x: this.viewport.clientWidth / 2, y: this.viewport.clientHeight / 2 }));
@@ -263,14 +293,37 @@ class DeepCanvasManager {
     }
 
     destroy() {
-        this.disposed = true;
+        if (this.deleted) DeepCanvasManager.taskViews.delete(this.project.id);
+        else if (this.viewReady) DeepCanvasManager.taskViews.set(this.project.id, { ...this.view });
         this.finishTextEdit(true);
-        clearTimeout(this.saveTimer);
+        this.disposed = true;
+        clearInterval(this.saveTimer);
         if (this.resizeObserver) this.resizeObserver.disconnect();
         this.listeners.forEach(off => off());
         this.listeners = [];
-        if (!this.deleted && (this.objects.length || this.undoStack.length)) return this.saveNow();
+        if (this.deleted) DeepCanvasManager.drafts.delete(this.project.id);
+        else if (this.revision !== this.savedRevision) {
+            DeepCanvasManager.drafts.set(this.project.id, this.objects);
+        }
         return this.writeQueue;
+    }
+
+    autoSaveEnabled() {
+        const storage = globalThis.AnnoRecords || localStorage;
+        try {
+            const settings = JSON.parse(storage.getItem('settings') || '{}');
+            return settings?.autoSave ?? (storage.getItem('autoSave') === 'true');
+        } catch (_) { return false; }
+    }
+
+    alignText() {
+        if (this.loadFailed) return;
+        this.finishTextEdit(true);
+        const texts = this.objects.filter(object => object.type === 'text');
+        if (texts.length < 2 || texts.every(object => object.x === texts[0].x)) return;
+        this.snapshot();
+        for (const object of texts) object.x = texts[0].x;
+        this.changed();
     }
 
     notify(message, error = false) {
@@ -305,17 +358,25 @@ class DeepCanvasManager {
         this.updateEmpty();
         this.render();
         this.notify('未保存');
-        clearTimeout(this.saveTimer);
-        this.saveTimer = setTimeout(() => this.saveNow(), 600);
     }
 
-    saveNow() {
-        if (this.loadFailed) return Promise.resolve(false);
-        clearTimeout(this.saveTimer);
-        const scene = { version: 1, objects: this.objects.map(object => ({ ...object })) };
+    saveNow(saveType = null) {
+        if (this.loadFailed || !this.viewReady) return Promise.resolve(false);
+        if (saveType !== 'auto') this.finishTextEdit(true);
+        const savedEdit = this.editing ? {id: this.editing.id, text: this.editor.value.trim()} : null;
+        const objects = this.objects.map(object => {
+            const saved = {...object};
+            if (object === this.editing) {
+                saved.text = this.editor.value.trim();
+                this.measureText(saved);
+            }
+            return saved;
+        }).filter(object => object.type !== 'text' || object.text);
+        const scene = { version: 1, objects };
         const revision = this.revision;
         this.notify('保存中…');
-        this.writeQueue = this.writeQueue.catch(() => false).then(async () => {
+        this.saving = true;
+        const write = this.writeQueue.catch(() => false).then(async () => {
             if (this.deleted) return false;
             const saved = await this.app.projectManager.saveDeepScene(this.project.id, scene);
             if (!saved) { if (!this.disposed) this.notify('保存失败，请检查存储空间', true); return false; }
@@ -325,10 +386,43 @@ class DeepCanvasManager {
                 if (!this.disposed) this.notify('任务信息保存失败', true);
                 return false;
             }
-            if (!this.disposed && revision === this.revision) this.notify('已保存');
+            this.savedRevision = revision;
+            this.savedEdit = savedEdit;
+            const manager = this.app.projectManager;
+            if (saveType) {
+                if (!await manager.saveDeepSnapshot(this.project.id, scene, saveType)) {
+                    if (!this.disposed) this.notify('画布已保存，历史版本写入失败', true);
+                    return false;
+                }
+            }
+            if (!this.disposed && revision === this.revision && saveType === 'manual') {
+                this.app.showSaveNotification('success', '已保存历史版本');
+            }
             return true;
+        }).catch(error => {
+            console.error(error);
+            if (!this.disposed) this.notify('保存失败，请检查存储空间', true);
+            return false;
+        }).finally(() => {
+            if (this.writeQueue === write) this.saving = false;
         });
+        this.writeQueue = write;
         return this.writeQueue;
+    }
+
+    async restoreHistory(snapshotId) {
+        const item = this.app.projectManager.getProjectHistory(this.project.id)
+            .find(entry => entry.id === snapshotId);
+        const id = item?.data?.deepSceneId;
+        if (!id) return false;
+        const scene = await this.app.projectManager.loadDeepScene(id);
+        if (this.disposed || !Array.isArray(scene?.objects)) return false;
+        this.finishTextEdit(true);
+        this.snapshot();
+        this.objects = scene.objects;
+        this.selectedId = null;
+        this.changed();
+        return this.saveNow();
     }
 
     setTool(tool) {
@@ -347,6 +441,7 @@ class DeepCanvasManager {
         this.canvas.height = Math.max(1, Math.round(rect.height * dpr));
         this.canvas.style.width = rect.width + 'px';
         this.canvas.style.height = rect.height + 'px';
+        if (this.dpr !== dpr) this.minimapThumbs.clear();
         this.dpr = dpr;
         this.render();
     }
@@ -437,17 +532,18 @@ class DeepCanvasManager {
         if (!box) return null;
         const worldWidth = Math.max(1, box.right - box.left);
         const worldHeight = Math.max(1, box.bottom - box.top);
-        const height = Math.max(1, Math.round(this.minimapCanvas.width * worldHeight / worldWidth));
+        const width = 128;
+        const height = Math.max(1, Math.round(width * worldHeight / worldWidth));
         const visibleHeight = this.viewport.clientHeight / this.view.zoom;
         const indicatorHeight = Math.min(height, Math.max(12, visibleHeight / worldHeight * height));
-        return { box, height, indicatorHeight, travel: Math.max(0, worldHeight - visibleHeight), trackHeight: height - indicatorHeight, scale: this.minimapCanvas.width / worldWidth };
+        return { box, width, height, indicatorHeight, travel: Math.max(0, worldHeight - visibleHeight), trackHeight: height - indicatorHeight, scale: width / worldWidth };
     }
 
     panFromMinimap(event) {
         const map = this.minimapDragMetrics || this.minimapMetrics;
         if (!map) return;
         const rect = this.minimapSurface.getBoundingClientRect();
-        const py = (event.clientY - rect.top) * this.minimapCanvas.height / rect.height;
+        const py = (event.clientY - rect.top) * map.height / rect.height;
         const fraction = map.trackHeight ? Math.max(0, Math.min(1, (py - map.indicatorHeight / 2) / map.trackHeight)) : 0;
         if (!this.navigationLocked) this.view.x = 36 - map.box.left * this.view.zoom;
         this.view.y = -(map.box.top + fraction * map.travel) * this.view.zoom;
@@ -460,8 +556,15 @@ class DeepCanvasManager {
         this.minimapSurface.parentElement.hidden = !map;
         this.minimapMetrics = map;
         if (!map) return;
-        if (canvas.height !== map.height) canvas.height = map.height;
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        const density = Math.min(this.dpr || 1, 2, 8192 / map.height);
+        const width = Math.max(1, Math.round(map.width * density));
+        const height = Math.max(1, Math.round(map.height * density));
+        if (canvas.width !== width) canvas.width = width;
+        if (canvas.height !== height) canvas.height = height;
+        canvas.style.height = map.height + 'px';
+        ctx.setTransform(width / map.width, 0, 0, height / map.height, 0, 0);
+        ctx.clearRect(0, 0, map.width, map.height);
+        ctx.imageSmoothingQuality = 'high';
         ctx.save();
         ctx.scale(map.scale, map.scale);
         ctx.translate(-map.box.left, -map.box.top);
@@ -472,11 +575,13 @@ class DeepCanvasManager {
                 let preview = this.minimapThumbs.get(object.src);
                 if (!preview) {
                     preview = document.createElement('canvas');
-                    const scale = Math.min(128 / image.naturalWidth, 512 / image.naturalHeight);
+                    const scale = Math.min(1, 256 / image.naturalWidth, 4096 / image.naturalHeight);
                     preview.width = Math.max(1, Math.round(image.naturalWidth * scale));
                     preview.height = Math.max(1, Math.round(image.naturalHeight * scale));
                     try {
-                        preview.getContext('2d').drawImage(image, 0, 0, preview.width, preview.height);
+                        const previewContext = preview.getContext('2d');
+                        previewContext.imageSmoothingQuality = 'high';
+                        previewContext.drawImage(image, 0, 0, preview.width, preview.height);
                         this.minimapThumbs.set(object.src, preview);
                     } catch (_) { preview = null; }
                 }
@@ -497,9 +602,9 @@ class DeepCanvasManager {
         const vy = map.travel ? Math.max(0, Math.min(1, (visibleTop - map.box.top) / map.travel)) * map.trackHeight : 0;
         if (map.travel) {
             ctx.fillStyle = 'rgba(76, 169, 238, .16)';
-            ctx.fillRect(0, vy, canvas.width, map.indicatorHeight);
+            ctx.fillRect(0, vy, map.width, map.indicatorHeight);
             ctx.strokeStyle = '#4ca9ee'; ctx.lineWidth = 2;
-            ctx.strokeRect(1, vy + 1, canvas.width - 2, Math.max(1, map.indicatorHeight - 2));
+            ctx.strokeRect(1, vy + 1, map.width - 2, Math.max(1, map.indicatorHeight - 2));
         }
     }
 
@@ -579,9 +684,10 @@ class DeepCanvasManager {
         this.positionColorPalette();
     }
 
-    hitTest(point) {
+    hitTest(point, type) {
         for (let i = this.objects.length - 1; i >= 0; i--) {
             const object = this.objects[i];
+            if (type && object.type !== type) continue;
             const pad = 5 / this.view.zoom;
             if (point.x >= object.x - pad && point.x <= object.x + object.w + pad && point.y >= object.y - pad && point.y <= object.y + object.h + pad) return object;
         }
@@ -612,15 +718,17 @@ class DeepCanvasManager {
         const screen = this.localPoint(event), world = this.screenToWorld(screen);
         this.viewport.focus();
         this.viewport.setPointerCapture(event.pointerId);
+        const selected = this.objects.find(item => item.id === this.selectedId);
+        const existingRect = this.tool === 'rectangle' && this.hitTest(world, 'rect');
+        const rectangleHandle = this.tool === 'rectangle' && selected?.type === 'rect' && this.resizeHandleHit(world, selected);
         if (event.button === 1 || this.spaceHeld) {
             this.drag = { kind: 'pan', screen, x: this.view.x, y: this.view.y };
-        } else if (this.tool === 'select') {
-            const selected = this.objects.find(item => item.id === this.selectedId);
+        } else if (this.tool === 'select' || existingRect || rectangleHandle) {
             if (this.resizeHandleHit(world, selected)) {
                 this.snapshot();
                 this.drag = { kind: 'resize', world, object: selected, w: selected.w, h: selected.h };
             } else {
-                const object = this.hitTest(world);
+                const object = existingRect || this.hitTest(world);
                 this.selectedId = object?.id || null;
                 this.updateStyleControls();
                 if (object?.type === 'text') this.drag = { kind: 'text-pending', screen, world, object, x: object.x, y: object.y };
@@ -633,6 +741,13 @@ class DeepCanvasManager {
             this.drag = { kind: 'rect', world };
         } else if (this.tool === 'text') {
             event.preventDefault();
+            const existing = this.hitTest(world, 'text');
+            if (existing) {
+                this.selectedId = existing.id;
+                this.startTextEdit(existing, screen);
+                this.render();
+                return;
+            }
             this.snapshot();
             const fontSize = this.defaultFontSize;
             const object = { id: this.newId(), type: 'text', x: world.x, y: world.y, w: 210, h: fontSize * 1.3, color: this.defaultColor, fontSize, text: '' };
@@ -648,7 +763,8 @@ class DeepCanvasManager {
         const screen = this.localPoint(event), world = this.screenToWorld(screen);
         if (!this.drag) {
             const selected = this.objects.find(item => item.id === this.selectedId);
-            this.canvas.style.cursor = this.tool === 'select' && this.resizeHandleHit(world, selected) ? 'nwse-resize' : '';
+            const canResize = this.tool === 'select' || (this.tool === 'rectangle' && selected?.type === 'rect');
+            this.canvas.style.cursor = canResize && this.resizeHandleHit(world, selected) ? 'nwse-resize' : '';
             return;
         }
         if (this.drag.kind === 'text-pending') {
@@ -702,6 +818,7 @@ class DeepCanvasManager {
     }
 
     keyDown(event) {
+        if (event.defaultPrevented) return;
         if (this.disposed || this.exportDialog && !this.exportDialog.hidden) {
             if (event.key === 'Escape' && this.exportDialog) this.exportDialog.hidden = true;
             return;
@@ -726,11 +843,15 @@ class DeepCanvasManager {
             return;
         }
         if (event.key === 'Escape') { this.selectedId = null; this.setTool('select'); this.render(); return; }
-        const key = event.key.toLowerCase();
-        if (key === 'v') this.setTool('select');
-        if (key === 'r') this.setTool('rectangle');
-        if (key === 't') this.setTool('text');
-        if (key === 'i') { this.pendingImportPoint = null; document.getElementById('deep-image-input').click(); }
+        for (const [id, config] of Object.entries(this.app.getHotkeyConfig())) {
+            if (!id.startsWith('deep-')) continue;
+            const shiftedPlus = id === 'deep-zoom-in' && config.code === 'Equal' &&
+                event.key === '+' && this.app.matchHotkey(event, { ...config, shift: true });
+            if (!shiftedPlus && !this.app.matchHotkey(event, config)) continue;
+            event.preventDefault();
+            document.getElementById(id)?.click();
+            return;
+        }
     }
 
     newId() { return 'object_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8); }
