@@ -265,9 +265,6 @@ class ImageProcessingService:
                 logger.error(f"颜色模式转换失败: {str(e)}")
                 raise PSDConversionError(f"颜色模式转换失败: {str(e)}")
             
-            # 调整大小（如果需要）
-            image = self._resize_if_needed_pil(image)
-            
             # 保存为PNG
             try:
                 output = io.BytesIO()
@@ -330,9 +327,6 @@ class ImageProcessingService:
             except Exception as e:
                 logger.error(f"颜色模式转换失败: {str(e)}")
                 raise PSDConversionError(f"颜色模式转换失败: {str(e)}")
-            
-            # 调整大小（如果需要）
-            image = self._resize_if_needed_pil(image)
             
             # 保存为PNG
             try:

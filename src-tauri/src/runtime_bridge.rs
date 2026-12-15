@@ -79,10 +79,17 @@ fn handle(mut stream: TcpStream, app: &AppHandle, token: &str, allow_install: bo
                 Err(error) => (502, serde_json::json!({"error": error})),
             },
             "POST /install HTTP/1.1" if allow_install => match tauri::async_runtime::block_on(crate::updates::install_update_direct(app)) {
-                Ok(()) => (200, serde_json::json!({"installed": true})),
+                Ok(installed) => (200, serde_json::json!({"installed": installed, "cancelled": !installed})),
                 Err(error) => (502, serde_json::json!({"error": error})),
             },
             "POST /install HTTP/1.1" => (403, serde_json::json!({"error": "请在发布版中安装更新"})),
+            "POST /cancel HTTP/1.1" if allow_install => {
+                (200, serde_json::json!({"cancelled": crate::updates::cancel_update_download(app)}))
+            }
+            "POST /restart HTTP/1.1" if allow_install && crate::updates::update_installed(app) => {
+                (200, serde_json::json!({"restarting": true}))
+            }
+            "POST /restart HTTP/1.1" => (409, serde_json::json!({"error": "请先完成更新安装"})),
             _ => (404, serde_json::json!({"error": "未知操作"})),
         }
     };
@@ -93,4 +100,7 @@ fn handle(mut stream: TcpStream, app: &AppHandle, token: &str, allow_install: bo
         body.len()
     );
     let _ = stream.write_all(response.as_bytes());
+    if status == 200 && request.0 == "POST /restart HTTP/1.1" {
+        app.request_restart();
+    }
 }

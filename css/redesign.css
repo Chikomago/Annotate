@@ -969,6 +969,21 @@ html[data-anno-title-overlay] #sidebar.w-16 { width: 84px; }
 .annotation-workspace :is(#canvas-container, #rich-text-container) { overflow-anchor: none; }
 .window-workspace:has(.workbench-topbar) { background: var(--canvas-900); }
 #window-about-status { min-height: 0; overflow: auto; overflow-wrap: anywhere; color: var(--ink-300); margin: 10px 0 0; }
-#window-about-progress { width: 100%; margin-top: 8px; accent-color: var(--accent-500); }
-#window-about form :is(#window-about-check, #window-about-install):not(:disabled) { background: var(--accent-500); color: var(--accent-900); }
+#window-about-progress {
+  appearance: none;
+  width: 100%;
+  height: 8px;
+  flex: 0 0 8px;
+  margin-top: 8px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 999px;
+  background: var(--canvas-700);
+  color: var(--accent-500);
+  accent-color: var(--accent-500);
+}
+#window-about-progress::-webkit-progress-bar { background: var(--canvas-700); border-radius: inherit; }
+#window-about-progress::-webkit-progress-value { background: var(--accent-500); border-radius: inherit; }
+#window-about-progress::-moz-progress-bar { background: var(--accent-500); border-radius: inherit; }
+#window-about form :is(#window-about-check, #window-about-install, #window-about-restart):not(:disabled) { background: var(--accent-500); color: var(--accent-900); }
 #window-update-reminder #window-update-reminder-install:not(:disabled) { background: var(--accent-500); color: var(--accent-900); }

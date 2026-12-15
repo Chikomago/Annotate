@@ -95,3 +95,13 @@ def install_update():
 @bp.get("/update/progress")
 def update_progress():
     return call_updater("progress")
+
+
+@bp.post("/update/restart")
+def restart_after_update():
+    return call_updater("restart")
+
+
+@bp.post("/update/cancel")
+def cancel_update():
+    return call_updater("cancel")

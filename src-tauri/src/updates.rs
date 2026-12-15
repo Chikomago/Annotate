@@ -1,4 +1,4 @@
-use std::{sync::Mutex, time::Duration};
+use std::{sync::{atomic::{AtomicBool, Ordering}, Mutex}, time::Duration};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
@@ -28,6 +28,13 @@ fn mirrored_url(prefix: &str, target: &str) -> Result<tauri::Url, String> {
 pub struct PendingUpdate {
     pending: Mutex<Option<Update>>,
     progress: Mutex<DownloadProgress>,
+    cancel_download: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
+    install_lock: tokio::sync::Mutex<()>,
+    installed: AtomicBool,
+}
+
+pub fn update_installed(app: &AppHandle) -> bool {
+    app.state::<PendingUpdate>().installed.load(Ordering::Acquire)
 }
 
 #[derive(Clone, Copy, Default)]
@@ -41,6 +48,14 @@ pub fn download_progress(app: &AppHandle) -> Result<DownloadProgress, String> {
     let state = app.state::<PendingUpdate>();
     let progress = *state.progress.lock().map_err(|error| error.to_string())?;
     Ok(progress)
+}
+
+pub fn cancel_update_download(app: &AppHandle) -> bool {
+    let pending = app.state::<PendingUpdate>();
+    let Ok(mut cancel) = pending.cancel_download.lock() else { return false };
+    let Some(sender) = cancel.take() else { return false };
+    let _ = sender.send(());
+    true
 }
 
 pub async fn check_for_update_direct(app: &AppHandle, prefix: &str) -> Result<serde_json::Value, String> {
@@ -73,25 +88,40 @@ pub async fn check_for_update_direct(app: &AppHandle, prefix: &str) -> Result<se
     Ok(result)
 }
 
-pub async fn install_update_direct(app: &AppHandle) -> Result<(), String> {
+pub async fn install_update_direct(app: &AppHandle) -> Result<bool, String> {
     let pending = app.state::<PendingUpdate>();
+    let _install = pending.install_lock.try_lock().map_err(|_| "正在处理更新")?;
     let update = pending.pending.lock().map_err(|e| e.to_string())?
         .take().ok_or("请先检测更新")?;
     let progress = &pending.progress;
     *progress.lock().map_err(|error| error.to_string())? = DownloadProgress::default();
-    update.download_and_install(
+    let (sender, cancelled) = tokio::sync::oneshot::channel();
+    *pending.cancel_download.lock().map_err(|error| error.to_string())? = Some(sender);
+    let download = update.download(
         |size, total| {
             if let Ok(mut state) = progress.lock() {
                 state.downloaded += size as u64;
                 state.total = total;
             }
         },
-        || {
-            if let Ok(mut state) = progress.lock() {
-                state.installing = true;
-            }
-        },
-    ).await.map_err(|error| error.to_string())
+        || {},
+    );
+    let downloaded = tokio::select! {
+        biased;
+        _ = cancelled => None,
+        result = download => Some(result),
+    };
+    let reached_install = pending.cancel_download.lock().map_err(|error| error.to_string())?
+        .take().is_some();
+    let Some(downloaded) = downloaded.filter(|_| reached_install) else {
+        *pending.pending.lock().map_err(|error| error.to_string())? = Some(update);
+        return Ok(false);
+    };
+    let bytes = downloaded.map_err(|error| error.to_string())?;
+    progress.lock().map_err(|error| error.to_string())?.installing = true;
+    update.install(bytes).map_err(|error| error.to_string())?;
+    pending.installed.store(true, Ordering::Release);
+    Ok(true)
 }
 
 #[cfg(test)]

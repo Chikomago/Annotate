@@ -229,7 +229,7 @@
     <dialog id="window-about" aria-labelledby="window-about-title">
         <h2 id="window-about-title">关于 Anno</h2>
         <dl>
-            <div><dt>版本</dt><dd>3.0.3</dd></div>
+            <div><dt>版本</dt><dd>3.0.4</dd></div>
             <div><dt>开发者</dt><dd>meiyu</dd></div>
         </dl>
         <label class="window-update-channel" for="window-update-mirror">
@@ -243,6 +243,8 @@
             <button value="close" type="submit" autofocus>关闭</button>
             <button id="window-about-check" type="button">检查更新</button>
             <button id="window-about-install" type="button" hidden>安装更新</button>
+            <button id="window-about-cancel" type="button" hidden>取消下载</button>
+            <button id="window-about-restart" type="button" hidden>重启应用</button>
         </form>
     </dialog>
     <dialog id="window-update-reminder" aria-labelledby="window-update-reminder-title">
@@ -318,7 +320,7 @@
     <script src="js/app/settings.js?v=1"></script>
     <script src="js/app/hotkeys.js?v=1"></script>
     <script src="js/app.js?v=split-1"></script>
-    <script src="js/window-updates.js?v=release-notes-2"></script>
+    <script src="js/window-updates.js?v=cancel-1"></script>
 </body>
 
 </html>

@@ -26,6 +26,8 @@
     const reminderInstall = document.getElementById('window-update-reminder-install');
     const checkButton = document.getElementById('window-about-check');
     const installButton = document.getElementById('window-about-install');
+    const restartButton = document.getElementById('window-about-restart');
+    const cancelButton = document.getElementById('window-about-cancel');
     const status = document.getElementById('window-about-status');
     const progress = document.getElementById('window-about-progress');
     const mirror = document.getElementById('window-update-mirror');
@@ -74,12 +76,12 @@
         checkButton.disabled = active;
         installButton.disabled = active;
         reminderInstall.disabled = active;
-        mirror.disabled = active;
+        mirror.disabled = active || !restartButton.hidden;
     };
 
     const check = async (manual = false) => {
         const day = today();
-        if (busy || (!manual && (document.hidden || checkedDay === day || Date.now() - lastAttempt < retryInterval))) return;
+        if (busy || !restartButton.hidden || (!manual && (document.hidden || checkedDay === day || Date.now() - lastAttempt < retryInterval))) return;
         setBusy(true);
         lastAttempt = Date.now();
         installButton.hidden = true;
@@ -122,6 +124,8 @@
         report('正在下载更新…');
         progress.removeAttribute('value');
         progress.hidden = false;
+        cancelButton.hidden = false;
+        cancelButton.disabled = false;
         let polling = true;
         let timer;
         const refresh = async () => {
@@ -129,6 +133,7 @@
                 const result = await request('progress');
                 if (!polling) return;
                 if (result.installing) {
+                    cancelButton.hidden = true;
                     progress.value = 1;
                     report('正在安装更新…');
                 } else if (result.total > 0) {
@@ -142,10 +147,18 @@
         progress.max = 1;
         void refresh();
         try {
-            await request('install');
+            const result = await request('install');
+            polling = false;
+            if (result.cancelled) {
+                progress.hidden = true;
+                report('');
+                return;
+            }
             progress.value = 1;
             showVersion('');
             installButton.hidden = true;
+            checkButton.hidden = true;
+            restartButton.hidden = false;
             report('更新已安装，请重启应用。');
         } catch (error) {
             installButton.hidden = true;
@@ -154,6 +167,7 @@
         } finally {
             polling = false;
             clearTimeout(timer);
+            cancelButton.hidden = true;
             setBusy(false);
         }
     };
@@ -176,6 +190,26 @@
         progress.hidden = true;
     });
     installButton.addEventListener('click', () => void install());
+    cancelButton.addEventListener('click', async () => {
+        cancelButton.disabled = true;
+        try {
+            const result = await request('cancel');
+            if (result.cancelled || !busy) return;
+        } catch (error) {
+            if (busy) report(`取消下载失败：${error.message}`);
+        }
+        cancelButton.disabled = false;
+    });
+    restartButton.addEventListener('click', async () => {
+        restartButton.disabled = true;
+        report('正在重启 Anno…');
+        try {
+            await request('restart');
+        } catch (error) {
+            restartButton.disabled = false;
+            report(`无法重启：${error.message}`);
+        }
+    });
     reminderInstall.addEventListener('click', () => {
         if (busy || installButton.hidden) return;
         reminder.close();
