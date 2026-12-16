@@ -1027,7 +1027,7 @@ class DeepCanvasManager {
         this.ctx.restore();
         const screen = this.worldToScreen(object);
         const fontSize = (object.fontSize || 24) * this.view.zoom;
-        const top = screen.y - fontSize * .15;
+        const top = this.textEditorTop(screen.y, fontSize);
         const desiredWidth = Math.max(12, textWidth * this.view.zoom + 8);
         const desiredHeight = Math.max(1, lines.length) * fontSize * 1.3 + 4;
         const maxWidth = Math.max(12, this.viewport.clientWidth - Math.max(0, screen.x) - 8);
@@ -1042,11 +1042,26 @@ class DeepCanvasManager {
         this.editor.style.overflowY = desiredHeight > maxHeight ? 'auto' : 'hidden';
     }
 
+    textEditorTop(canvasY, fontSize) {
+        const ctx = this.ctx;
+        ctx.save();
+        ctx.font = `${fontSize}px Inter, sans-serif`;
+        ctx.textBaseline = 'alphabetic';
+        const metrics = ctx.measureText('M');
+        ctx.textBaseline = 'top';
+        const canvasAscent = ctx.measureText('M').fontBoundingBoxAscent;
+        ctx.restore();
+        // Match the canvas font box to the textarea line box.
+        const halfLeading = (fontSize * 1.3 - metrics.fontBoundingBoxAscent - metrics.fontBoundingBoxDescent) / 2;
+        const offset = canvasAscent + halfLeading;
+        return canvasY - (Number.isFinite(offset) ? offset : 0);
+    }
+
     textCaretIndex(object, point) {
         if (!point) return this.editor.value.length;
         const lines = this.editor.value.split('\n');
         const screen = this.worldToScreen(object);
-        const editorTop = screen.y - (object.fontSize || 24) * this.view.zoom * .15;
+        const editorTop = this.textEditorTop(screen.y, (object.fontSize || 24) * this.view.zoom);
         const lineIndex = Math.max(0, Math.min(lines.length - 1, Math.floor((point.y - editorTop) / ((object.fontSize || 24) * this.view.zoom * 1.3))));
         const x = (point.x - screen.x) / this.view.zoom;
         this.ctx.save();
@@ -1069,11 +1084,6 @@ class DeepCanvasManager {
         this.editOriginal = object.text;
         this.editor.value = object.text;
         const caret = this.textCaretIndex(object, point);
-        const screen = this.worldToScreen(object);
-        const firstLineHeight = (object.fontSize || 24) * this.view.zoom * 1.3;
-        const minTop = (this.objectProperties.offsetHeight || 42) + 18 + (object.fontSize || 24) * this.view.zoom * .15;
-        const maxTop = Math.max(minTop, this.viewport.clientHeight - firstLineHeight - 8);
-        this.view.y += Math.max(minTop, Math.min(maxTop, screen.y)) - screen.y;
         this.editor.hidden = false;
         this.sizeTextEditor();
         this.editor.focus({ preventScroll: true });

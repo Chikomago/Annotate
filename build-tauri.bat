@@ -69,6 +69,7 @@ if exist "%RESOURCE_DIR%\python\share" rmdir /s /q "%RESOURCE_DIR%\python\share"
 echo [INFO] Copying project files...
 copy /y app.py "%RESOURCE_DIR%\app\" >nul
 copy /y index.html "%RESOURCE_DIR%\app\" >nul
+copy /y CHANGELOG.md "%RESOURCE_DIR%\app\" >nul
 if exist .env copy /y .env "%RESOURCE_DIR%\app\" >nul
 
 echo [INFO] Copying project directories...

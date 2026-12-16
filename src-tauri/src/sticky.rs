@@ -9,7 +9,6 @@ pub(crate) async fn anno_sticky(
     id: String,
     frame: Option<serde_json::Value>,
     focus: Option<bool>,
-    pinned: Option<bool>,
 ) -> Result<serde_json::Value, String> {
     let url = window.url().map_err(|error| error.to_string())?;
     if url.scheme() != "http" || url.host_str() != Some("127.0.0.1") || url.port() != Some(PORT) {
@@ -22,13 +21,6 @@ pub(crate) async fn anno_sticky(
     match action.as_str() {
         "open" if window.label() == "main" => {
             if let Some(note) = app.get_webview_window(&label) {
-                let docked = note
-                    .inner_size()
-                    .ok()
-                    .zip(note.scale_factor().ok())
-                    .is_some_and(|(size, scale)| f64::from(size.width) / scale < 100.0);
-                note.set_always_on_top(docked || pinned.unwrap_or(false))
-                    .map_err(|error| error.to_string())?;
                 note.show().map_err(|error| error.to_string())?;
                 if requested_focus {
                     focus_sticky(&note)?;
@@ -43,7 +35,7 @@ pub(crate) async fn anno_sticky(
                 .title("Anno 便签")
                 .initialization_script(STICKY_BRIDGE)
                 .decorations(false)
-                .always_on_top(pinned.unwrap_or(false))
+                .always_on_top(true)
                 .skip_taskbar(true)
                 .visible(false)
                 .focused(requested_focus)
@@ -106,15 +98,10 @@ pub(crate) async fn anno_sticky(
             window.start_dragging().map_err(|error| error.to_string())?;
             Ok(serde_json::Value::Null)
         }
-        "pin" if window.label() == label => {
-            window
-                .set_always_on_top(pinned.unwrap_or(false))
-                .map_err(|error| error.to_string())?;
-            Ok(serde_json::Value::Null)
-        }
         "dock" if window.label() == label => dock_sticky(
             &window,
             frame.as_ref().and_then(|frame| frame["edge"].as_str()),
+            frame.as_ref().and_then(|frame| frame["preview"].as_bool()).unwrap_or(false),
         ),
         "move-tab" if window.label() == label => {
             move_sticky_tab(&window, frame.as_ref().ok_or("缺少把手位置")?)
@@ -123,9 +110,6 @@ pub(crate) async fn anno_sticky(
             if let Some(frame) = frame {
                 restore_sticky_frame(&window, &frame);
             }
-            window
-                .set_always_on_top(pinned.unwrap_or(false))
-                .map_err(|error| error.to_string())?;
             set_sticky_docked_style(&window, false);
             window
                 .set_min_size(Some(tauri::LogicalSize::new(200.0, 150.0)))
@@ -136,7 +120,7 @@ pub(crate) async fn anno_sticky(
     }
 }
 
-pub(crate) const STICKY_BRIDGE: &str = "window.__annoStickyEdge = true; window.__annoStickyPin = true; window.__annoSticky = (action, payload) => window.__TAURI_INTERNALS__.invoke('anno_sticky', { action, ...payload });";
+pub(crate) const STICKY_BRIDGE: &str = "window.__annoStickyEdge = true; window.__annoSticky = (action, payload) => window.__TAURI_INTERNALS__.invoke('anno_sticky', { action, ...payload });";
 
 fn set_sticky_docked_style(note: &tauri::WebviewWindow, docked: bool) {
     #[cfg(target_os = "macos")]
@@ -153,6 +137,7 @@ fn set_sticky_docked_style(note: &tauri::WebviewWindow, docked: bool) {
 fn dock_sticky(
     note: &tauri::WebviewWindow,
     edge: Option<&str>,
+    preview: bool,
 ) -> Result<serde_json::Value, String> {
     let monitor = note.current_monitor().map_err(|error| error.to_string())?;
     let Some(monitor) = monitor else {
@@ -180,6 +165,10 @@ fn dock_sticky(
         _ if f64::from(left_gap.min(right_gap)) < overflow_threshold => left_gap <= right_gap,
         _ => return Ok(serde_json::Value::Null),
     };
+    let edge = if dock_left { "left" } else { "right" };
+    if preview {
+        return Ok(serde_json::json!({ "edge": edge }));
+    }
     let top = area.position.y;
     let bottom = top + area.size.height as i32;
     let tab_width = px(22.0);
@@ -205,7 +194,7 @@ fn dock_sticky(
         .map_err(|error| error.to_string())?;
     set_sticky_docked_style(note, true);
     Ok(serde_json::json!({
-        "edge": if dock_left { "left" } else { "right" },
+        "edge": edge,
         "frame": {"x": expanded_x, "y": expanded_y, "width": width, "height": height}
     }))
 }

@@ -60,7 +60,7 @@
     };
 
     const request = async path => {
-        const method = path === 'status' || path === 'progress' ? 'GET' : 'POST';
+        const method = ['status', 'progress', 'history'].includes(path) ? 'GET' : 'POST';
         const options = {method};
         if (path === 'check') {
             options.headers = {'Content-Type': 'application/json'};
@@ -107,7 +107,7 @@
             report(installButton.hidden
                 ? `发现新版本 ${version}。请在发布版中安装。`
                 : `发现新版本 ${version}。安装前请先保存正在编辑的内容。`);
-            if (!manual && storage.get(reminderKey) !== version) {
+            if (manual || storage.get(reminderKey) !== version) {
                 showReminder(version, notes, installAvailable !== false);
                 storage.set(reminderKey, version);
             }
@@ -178,6 +178,18 @@
         about.showModal();
     });
     checkButton.addEventListener('click', () => void check(true));
+    document.getElementById('window-update-history').addEventListener('click', async () => {
+        const history = document.getElementById('window-update-history-dialog');
+        const notes = document.getElementById('window-update-history-notes');
+        notes.textContent = '正在读取更新记录…';
+        history.showModal();
+        try {
+            const result = await request('history');
+            notes.textContent = result.notes;
+        } catch (error) {
+            notes.textContent = error.message;
+        }
+    });
     mirror.addEventListener('change', () => {
         mirror.value = mirror.value.trim();
         storage.set(mirrorKey, mirror.value);

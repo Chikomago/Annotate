@@ -160,6 +160,8 @@ button:active:not(:disabled) { transform: translateY(1px); }
 #rich-text-container .text-box-editor { padding: 12px 16px; color: var(--ink-100); }
 #rich-text-editor { color: var(--ink-100); line-height: 1.7; }
 .notes-panel #textbox-selector { max-width: 128px; }
+.workbench-history-button { color: var(--ink-300); }
+.workbench-history-button:hover { color: var(--ink-100); }
 .history-label { font-size: 12px; font-weight: 600; }
 .history-modal { background: hsl(216 32% 5% / .58); }
 .history-dialog { width: min(500px, calc(100vw - 32px)); overflow: hidden; border: 1px solid var(--canvas-700); background: var(--canvas-800); color: var(--ink-100); }
@@ -900,7 +902,7 @@ html[data-anno-title-overlay] #sidebar.w-16 { width: 84px; }
 #sidebar .sidebar-navigation > * { flex-shrink: 0; }
 #sidebar .sidebar-footer { flex: none; }
 
-:is(#window-about, #window-update-reminder) {
+:is(#window-about, #window-update-reminder, #window-update-history-dialog) {
   width: min(360px, calc(100vw - 32px));
   height: min(300px, calc(100dvh - 32px));
   overflow-y: auto;
@@ -914,9 +916,9 @@ html[data-anno-title-overlay] #sidebar.w-16 { width: 84px; }
   line-height: 1.5;
   box-shadow: 0 16px 45px rgb(0 0 0 / 18%);
 }
-:is(#window-about, #window-update-reminder)[open] { display: flex; flex-direction: column; }
-:is(#window-about, #window-update-reminder)::backdrop { background: rgb(0 0 0 / 28%); }
-:is(#window-about, #window-update-reminder) h2 { margin: 0 0 12px; font-size: 16px; font-weight: 650; }
+:is(#window-about, #window-update-reminder, #window-update-history-dialog)[open] { display: flex; flex-direction: column; }
+:is(#window-about, #window-update-reminder, #window-update-history-dialog)::backdrop { background: rgb(0 0 0 / 28%); }
+:is(#window-about, #window-update-reminder, #window-update-history-dialog) h2 { margin: 0 0 12px; font-size: 16px; font-weight: 650; }
 #window-about dl { margin: 0; }
 #window-about dl > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding-block: 3px; }
 #window-about dt { color: var(--ink-300); }
@@ -933,8 +935,8 @@ html[data-anno-title-overlay] #sidebar.w-16 { width: 84px; }
   font: inherit;
   font-weight: 400;
 }
-:is(#window-about, #window-update-reminder) form { display: flex; justify-content: flex-end; gap: 8px; margin-top: auto; padding-top: 12px; }
-:is(#window-about, #window-update-reminder) form button {
+:is(#window-about, #window-update-reminder, #window-update-history-dialog) form { display: flex; justify-content: flex-end; gap: 8px; margin-top: auto; padding-top: 12px; }
+:is(#window-about, #window-update-reminder, #window-update-history-dialog) form button {
   min-height: 32px;
   padding: 5px 11px;
   border-radius: 7px;
@@ -942,8 +944,8 @@ html[data-anno-title-overlay] #sidebar.w-16 { width: 84px; }
   font: inherit;
   font-weight: 550;
 }
-:is(#window-about, #window-update-reminder) form button:focus { outline: none; box-shadow: none; }
-:is(#window-about, #window-update-reminder) form button:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
+:is(#window-about, #window-update-reminder, #window-update-history-dialog) form button:focus { outline: none; box-shadow: none; }
+:is(#window-about, #window-update-reminder, #window-update-history-dialog) form button:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
 
 #window-update-reminder {
   width: min(460px, calc(100vw - 32px));
@@ -954,7 +956,7 @@ html[data-anno-title-overlay] #sidebar.w-16 { width: 84px; }
 #window-update-reminder-version { margin: 0 0 12px; color: var(--ink-300); font-variant-numeric: tabular-nums; }
 #window-update-reminder section { min-height: 0; display: flex; flex-direction: column; gap: 6px; }
 #window-update-reminder h3 { margin: 0; font-size: 12px; color: var(--ink-300); }
-#window-update-notes {
+:is(#window-update-notes, #window-update-history-notes) {
   min-height: 0;
   overflow: auto;
   overflow-wrap: anywhere;
@@ -987,3 +989,10 @@ html[data-anno-title-overlay] #sidebar.w-16 { width: 84px; }
 #window-about-progress::-moz-progress-bar { background: var(--accent-500); border-radius: inherit; }
 #window-about form :is(#window-about-check, #window-about-install, #window-about-restart):not(:disabled) { background: var(--accent-500); color: var(--accent-900); }
 #window-update-reminder #window-update-reminder-install:not(:disabled) { background: var(--accent-500); color: var(--accent-900); }
+
+#window-about dd { display: flex; align-items: center; gap: 6px; }
+#window-update-history { display: inline-grid; place-items: center; width: 24px; height: 24px; color: var(--ink-300); }
+#window-update-history .material-symbols-outlined { font-size: 16px; }
+#window-update-history:hover { color: var(--accent-500); }
+#window-update-history-dialog { width: min(500px, calc(100vw - 32px)); height: min(420px, calc(100dvh - 32px)); }
+#window-update-history-notes { flex: 1; }

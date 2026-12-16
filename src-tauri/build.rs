@@ -32,5 +32,8 @@ fn main() {
             println!("cargo:rustc-link-lib=framework={framework}");
         }
     }
-    tauri_build::build();
+    let attributes = tauri_build::Attributes::new().app_manifest(
+        tauri_build::AppManifest::new().commands(&["anno_sticky", "autostart_enabled", "set_autostart"]),
+    );
+    tauri_build::try_build(attributes).expect("Build Anno Tauri permissions");
 }

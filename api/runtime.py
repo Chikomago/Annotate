@@ -47,6 +47,16 @@ def update_status():
     return jsonify(available=available, installAvailable=available and os.environ.get("ANNOTATE_UPDATE_INSTALL") != "0")
 
 
+@bp.get("/update/history")
+def update_history():
+    assets = os.environ.get("ANNOTATE_ASSET_DIR")
+    root = Path(assets) if assets else Path(__file__).resolve().parents[1]
+    try:
+        return jsonify(notes=(root / "CHANGELOG.md").read_text(encoding="utf-8"))
+    except OSError:
+        return jsonify(error="当前版本的更新记录无法读取"), 404
+
+
 def call_updater(action, data=b""):
     port = os.environ.get("ANNOTATE_BRIDGE_PORT")
     token = os.environ.get("ANNOTATE_BRIDGE_TOKEN")

@@ -26,6 +26,7 @@ def main():
     app = resources / 'app'
     app.mkdir()
     shutil.copy2(ROOT / 'index.html', app)
+    shutil.copy2(ROOT / 'CHANGELOG.md', app)
     directories = ('js', 'css', 'assets') if args.compile_backend else ('api', 'services', 'models', 'js', 'css', 'assets')
     if not args.compile_backend:
         shutil.copy2(ROOT / 'app.py', app)

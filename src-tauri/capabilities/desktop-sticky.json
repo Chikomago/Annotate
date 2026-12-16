@@ -1,0 +1,7 @@
+{
+  "identifier": "desktop-sticky",
+  "local": false,
+  "remote": { "urls": ["http://127.0.0.1:45387/*"] },
+  "windows": ["main", "sticky-*"],
+  "permissions": ["allow-anno-sticky"]
+}

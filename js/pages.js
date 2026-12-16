@@ -395,7 +395,7 @@ const Pages = {
                         <select id="textbox-selector" class="workbench-muted text-white text-xs h-8 rounded px-2 border-none focus:ring-1 focus:ring-primary outline-none max-w-[80px]" title="跳转到模块">
                             <option value="">选择模块</option>
                         </select>
-                        <button id="history-btn" class="flex items-center gap-1 text-xs text-gray-400 hover:text-white transition-colors" title="保存历史记录">
+                        <button id="history-btn" class="workbench-history-button flex items-center gap-1 text-xs transition-colors" title="保存历史记录">
                             <span class="material-symbols-outlined text-[16px]">history</span><span class="history-label">历史</span>
                         </button>
                     </div>
@@ -417,7 +417,7 @@ const Pages = {
         <div class="deep-page">
             <header class="deep-header workbench-topbar">
                 <div class="deep-heading"><span class="deep-mode-badge">深绘</span><input id="deep-project-name" type="text" aria-label="任务名称" value="${String(params.name || '新项目').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}" /></div>
-                <div class="deep-actions workbench-topbar-actions"><button id="deep-save" type="button" class="deep-button deep-button-primary"><span class="material-symbols-outlined">save</span>保存</button><button id="deep-history" type="button" class="deep-button"><span class="material-symbols-outlined">history</span>历史</button><button id="deep-export" type="button" class="deep-button"><span class="material-symbols-outlined">download</span>导出图像</button><button id="deep-complete" type="button" class="deep-button"><span class="material-symbols-outlined">check_circle</span>完成</button><button id="deep-delete" type="button" class="deep-button deep-button-danger" title="删除任务"><span class="material-symbols-outlined">delete</span>删除</button></div>
+                <div class="deep-actions workbench-topbar-actions"><button id="deep-save" type="button" class="deep-button deep-button-primary"><span class="material-symbols-outlined">save</span>保存</button><button id="deep-export" type="button" class="deep-button"><span class="material-symbols-outlined">download</span>导出图像</button><button id="deep-complete" type="button" class="deep-button"><span class="material-symbols-outlined">check_circle</span>完成</button><button id="deep-delete" type="button" class="deep-button deep-button-danger" title="删除任务"><span class="material-symbols-outlined">delete</span>删除</button></div>
             </header>
             <div class="deep-toolbar workbench-tools" role="toolbar" aria-label="深绘工具">
                 <div class="deep-tool-group workbench-tool-group"><button type="button" id="deep-select" data-deep-tool="select" class="deep-tool active" title="选择"><span class="material-symbols-outlined">arrow_selector_tool</span><span>选择</span></button></div>
@@ -425,6 +425,9 @@ const Pages = {
                 <div class="deep-tool-group workbench-tool-group"><button type="button" id="deep-rectangle" data-deep-tool="rectangle" class="deep-tool" title="矩形"><span class="material-symbols-outlined">crop_square</span><span>矩形</span></button><button type="button" id="deep-text" data-deep-tool="text" class="deep-tool" title="文字"><span class="material-symbols-outlined">text_fields</span><span>文字</span></button><button type="button" id="deep-import" class="deep-tool" title="导入图片"><span class="material-symbols-outlined">add_photo_alternate</span><span>图片</span></button><input id="deep-image-input" type="file" accept=".psd,.psb,.webp,.png,.jpg,.jpeg,.gif,image/webp,image/png,image/jpeg,image/gif" multiple hidden /></div>
                 <button type="button" id="deep-align-text" class="deep-tool" title="以第一条文字的左边缘对齐"><span class="material-symbols-outlined">align_horizontal_left</span><span>自动排版</span></button>
                 <span class="deep-toolbar-divider"></span><div class="deep-tool-group workbench-tool-group"><button type="button" id="deep-undo" class="deep-icon-button" title="撤销 · Ctrl/⌘ Z"><span class="material-symbols-outlined">undo</span></button><button type="button" id="deep-redo" class="deep-icon-button" title="重做 · Ctrl/⌘ Shift Z"><span class="material-symbols-outlined">redo</span></button></div>
+                <button id="deep-history" type="button" class="workbench-history-button flex items-center gap-1 text-xs transition-colors ml-auto" title="保存历史记录">
+                    <span class="material-symbols-outlined text-[16px]">history</span><span class="history-label">历史</span>
+                </button>
             </div>
             <div id="deep-viewport" class="deep-viewport" tabindex="0" aria-label="无限画布；双指滚动平移，捏合缩放，空格拖动平移">
                 <canvas id="deep-canvas"></canvas>

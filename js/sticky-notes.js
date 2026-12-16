@@ -120,7 +120,7 @@ const StickyNotes = {
         if (!globalThis.__annoSticky) throw new Error('请在 macOS 或 Windows 版 Anno 中打开桌面便签');
         const state = this.desktopState();
         if (note) this.write(state.id, {activeId: note.id});
-        await globalThis.__annoSticky('open', {id: state.id, frame: state.frame || note?.frame || null, focus: !restore, pinned: !!state.pinned});
+        await globalThis.__annoSticky('open', {id: state.id, frame: state.frame || note?.frame || null, focus: !restore});
         if (!restore) this.write(state.id, {desktopVisible: true});
     },
     restore() {
@@ -168,10 +168,11 @@ const StickyNotes = {
                     this.write(this.desktopPadId, {desktopVisible: false});
                 }
                 await globalThis.AnnoRecords?.flush(this.prefix + this.desktopPadId);
-            } catch (_) {
+            } catch (error) {
+                console.error('桌面便签操作失败', error);
                 const current = this.read(this.desktopPadId)?.desktopVisible;
                 desktopSwitch.checked = current ?? !enabled;
-                status.textContent = '桌面显示设置未保存，请重试';
+                status.textContent = typeof error === 'string' ? error : '桌面便签设置未保存，请重试';
             } finally { desktopSwitch.disabled = false; }
         });
         const render = () => {
@@ -247,25 +248,8 @@ const StickyNotes = {
         const counter = pager.querySelector('output');
         const add = document.querySelector('[data-note-new]');
         const importButton = document.querySelector('[data-note-import]');
-        const pin = document.querySelector('[data-note-pin]');
         const remove = document.querySelector('[data-note-delete]');
         const confirmDelete = document.querySelector('[data-note-delete-dialog]');
-        const updatePin = () => {
-            const pinned = !!this.read(this.desktopPadId)?.pinned;
-            pin.setAttribute('aria-pressed', String(pinned));
-            pin.title = pinned ? '取消置顶' : '置顶';
-            pin.setAttribute('aria-label', pinned ? '取消置顶' : '置顶便签');
-        };
-        updatePin();
-        pin.hidden = !globalThis.__annoStickyPin;
-        pin.onclick = async () => {
-            const pinned = !this.read(this.desktopPadId)?.pinned;
-            try {
-                await globalThis.__annoSticky('pin', {id: this.desktopPadId, pinned});
-                this.write(this.desktopPadId, {pinned});
-                updatePin();
-            } catch (_) { status.textContent = '置顶设置未保存'; }
-        };
         let activeId;
         const sync = () => {
             const notes = this.desktopNotes();
@@ -371,7 +355,7 @@ const StickyNotes = {
         collapseButton.hidden = !globalThis.__annoStickyEdge;
         const dockKey = 'annoStickyDock';
         const bridge = (action, frame) => globalThis.__annoSticky(action, {
-            id: this.desktopPadId, frame, pinned: !!this.read(this.desktopPadId)?.pinned
+            id: this.desktopPadId, frame
         });
         let dock;
         let busy = false;
@@ -388,29 +372,41 @@ const StickyNotes = {
         if (globalThis.__annoStickyEdge && innerWidth < 100) {
             try { showDock(JSON.parse(sessionStorage.getItem(dockKey) || 'null')); } catch (_) { /* A full note opens next run. */ }
         }
-        const surfaces = [...document.querySelectorAll('body > header, body > textarea, body > footer')];
-        const animate = (elements, opening) => {
-            if (matchMedia('(prefers-reduced-motion: reduce)').matches) return [];
-            const quiet = {opacity: 0, transform: 'scale(0.97)'};
-            const shown = {opacity: 1, transform: 'scale(1)'};
-            return elements.map(element => element.animate(opening ? [quiet, shown] : [shown, quiet],
-                {duration: opening ? 180 : 110, easing: 'ease-out', fill: 'both'}));
+        const surface = document.querySelector('.note-surface');
+        const animateSurface = (edge, opening) => {
+            if (matchMedia('(prefers-reduced-motion: reduce)').matches) return null;
+            const direction = edge === 'left' ? -1 : 1;
+            const parked = {opacity: 0, transform: `translateX(${direction * 28}px)`};
+            const visible = {opacity: 1, transform: 'translateX(0)'};
+            return surface.animate(opening ? [parked, visible] : [visible, parked], {
+                duration: opening ? 180 : 130,
+                easing: opening ? 'cubic-bezier(.16, 1, .3, 1)' : 'cubic-bezier(.4, 0, 1, 1)',
+                fill: 'both'
+            });
         };
         const collapse = async edge => {
             busy = true;
-            const outgoing = edge ? animate(surfaces, false) : [];
+            let outgoing;
             try {
-                if (outgoing.length) await Promise.allSettled(outgoing.map(animation => animation.finished));
-                if (edge && edge !== 'auto' && document.documentElement.matches(':hover')) return;
-                const parked = globalThis.__annoStickyEdge ? await bridge('dock', edge ? {edge} : null) : null;
+                const destination = await bridge('dock', {edge, preview: true});
+                if (!destination) return null;
+                outgoing = animateSurface(destination.edge, false);
+                await outgoing?.finished;
+                if (edge && edge !== 'auto' && document.documentElement.matches(':hover')) {
+                    if (outgoing) {
+                        outgoing.reverse();
+                        await outgoing.finished;
+                    }
+                    return;
+                }
+                const parked = await bridge('dock', {edge});
                 if (parked) {
                     showDock(parked);
-                    for (const animation of animate([grip], true)) animation.finished.then(() => animation.cancel()).catch(() => {});
                     this.write(this.desktopPadId, {frame: parked.frame});
                 }
                 return parked;
             } catch (_) { status.textContent = '便签位置未保存'; }
-            finally { outgoing.forEach(animation => animation.cancel()); busy = false; }
+            finally { outgoing?.cancel(); busy = false; }
         };
         const queuePeekClose = (delay = 380) => {
             clearTimeout(peekTimer);
@@ -436,7 +432,9 @@ const StickyNotes = {
                 const edge = dock.edge;
                 await bridge('expand', dock.frame);
                 showDock(null);
-                for (const animation of animate(surfaces, true)) animation.finished.then(() => animation.cancel()).catch(() => {});
+                const incoming = animateSurface(edge, true);
+                await incoming?.finished;
+                incoming?.cancel();
                 peekEdge = edge;
                 queuePeekClose(900);
                 editor.focus();
@@ -501,7 +499,7 @@ const StickyNotes = {
             frameTimer = setTimeout(async () => {
                 if (peekEdge) return;
                 try {
-                    if (moved === false || !await collapse()) this.write(this.desktopPadId, {frame});
+                    if (!globalThis.__annoStickyEdge || moved === false || !await collapse()) this.write(this.desktopPadId, {frame});
                 } catch (_) { status.textContent = '便签位置未保存'; }
             }, 460);
         });

@@ -92,7 +92,7 @@ assemble_resources() {
     # 复制 Flask 项目文件
     print_info "复制项目文件..."
     cp app.py "$RESOURCE_DIR/app/"
-    cp index.html "$RESOURCE_DIR/app/"
+    cp index.html CHANGELOG.md "$RESOURCE_DIR/app/"
 
     # 复制项目目录
     for dir in api services models js css assets data; do
