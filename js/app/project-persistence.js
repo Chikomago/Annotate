@@ -101,12 +101,13 @@ const AppProjectPersistence = {
             textBoxCount: saveData.textBoxes?.length || 0
         });
 
-        // 合并数据到项目
-        Object.assign(project, saveData);
+        const latest = this.projectManager.loadProject(projectId);
+        if (!latest || latest.annotationRemoved || this.currentProjectId !== projectId) return false;
+        Object.assign(latest, saveData);
 
         // 保存项目
         debugLogger.step('保存到存储');
-        const success = this.projectManager.saveProject(project);
+        const success = this.projectManager.saveProject(latest);
         debugLogger.checkpoint('保存结果', { success });
 
         if (success) {
@@ -488,7 +489,7 @@ const AppProjectPersistence = {
                 if (this.projectManager) {
                     this.projectManager.saveProjectSnapshot(this.currentProjectId, 'manual');
                 }
-                this.showSaveNotification('success', '保存成功');
+                this.showSaveNotification('success', '已保存');
                 // 添加进行中统计记录
                 this.addStatisticsRecord(this.currentProjectId, projectName, 'pending');
             } else {
@@ -502,7 +503,7 @@ const AppProjectPersistence = {
                 if (this.projectManager) {
                     this.projectManager.saveProjectSnapshot(this.currentProjectId, 'manual');
                 }
-                this.showSaveNotification('success', '保存成功');
+                this.showSaveNotification('success', '已保存');
                 this.updateSaveStatusDisplay('saved');
                 // 添加进行中统计记录
                 this.addStatisticsRecord(this.currentProjectId, projectName, 'pending');
@@ -519,38 +520,7 @@ const AppProjectPersistence = {
      * @param {string} message - 通知消息
      */
     showSaveNotification(type, message) {
-        // 创建通知元素
-        const notification = document.createElement('div');
-        notification.className = `fixed top-4 right-4 z-50 px-4 py-3 rounded-lg shadow-lg flex items-center gap-2 transition-all duration-300 transform translate-x-full`;
-
-        if (type === 'success') {
-            notification.classList.add('bg-green-500', 'text-white');
-            notification.innerHTML = `
-                <span class="material-symbols-outlined text-[20px]">check_circle</span>
-                <span class="text-sm font-medium">${message}</span>
-            `;
-        } else {
-            notification.classList.add('bg-red-500', 'text-white');
-            notification.innerHTML = `
-                <span class="material-symbols-outlined text-[20px]">error</span>
-                <span class="text-sm font-medium">${message}</span>
-            `;
-        }
-
-        document.body.appendChild(notification);
-
-        // 动画显示
-        requestAnimationFrame(() => {
-            notification.classList.remove('translate-x-full');
-        });
-
-        // 3秒后自动消失
-        setTimeout(() => {
-            notification.classList.add('translate-x-full');
-            setTimeout(() => {
-                notification.remove();
-            }, 300);
-        }, 3000);
+        this.showExportNotification(type, message, null, {channel:'save'});
     },
 
     /**
@@ -584,27 +554,76 @@ const AppProjectPersistence = {
         const completeBtn = document.getElementById('complete-btn');
         if (!completeBtn) return;
 
-        completeBtn.addEventListener('click', async () => {
-            if (!this.currentProjectId) return;
+        completeBtn.addEventListener('click', () => this.showTaskCompletion(this.currentProjectId));
+    },
 
-            const projectName = document.getElementById('project-name')?.value || '未命名项目';
-            const task = this.projectManager?.loadProject(this.currentProjectId);
-            if (!task) return;
-            const confirmed = await modalDialog.confirm(`完成制版任务“${BusinessProjects.escape(projectName)}”？完成后可在看板中查看。`);
-            if (!confirmed) return;
-            const saved = this.deepCanvasManager
-                ? await this.deepCanvasManager.saveNow()
-                : await this.performSave(this.currentProjectId);
-            if (!saved || !BusinessProjects.updateTask(this, task.id, {taskStatus: 'completed'})) {
-                this.showSaveNotification('error', '任务保存失败，请检查数据目录');
+    showTaskCompletion(id) {
+        const task = this.projectManager.loadProject(id);
+        if (!task || document.getElementById('task-completion-title')) return;
+        const overlay = document.createElement('div');
+        overlay.className = 'workspace-form-overlay';
+        overlay.innerHTML = WorkspaceForm.dialog('task-completion-title', '更新制版状态', `
+            <div class="task-completion-delete">
+                <label><input type="checkbox" name="removePage" aria-describedby="task-completion-delete-hint"><span>并删除标注页</span></label>
+                <p id="task-completion-delete-hint">删除后将移除标注页及其历史记录，制版资料和看板任务会保留。</p>
+            </div>
+            <fieldset class="workspace-form-grid task-completion-options" aria-label="制版状态">
+                <label class="task-completion-card">
+                    <input type="radio" name="taskStatus" value="completed" checked>
+                    <span class="material-symbols-outlined" aria-hidden="true">task_alt</span>
+                    <span>标记为制版完成</span>
+                </label>
+                <label class="task-completion-card">
+                    <input type="radio" name="taskStatus" value="active">
+                    <span class="material-symbols-outlined" aria-hidden="true">pending</span>
+                    <span>标记为制版中</span>
+                </label>
+            </fieldset><p role="alert" class="workspace-form-error"></p>`,
+            '<button type="button" data-close>取消</button><button type="submit">确认</button>');
+        overlay.querySelector('[role="dialog"]').classList.add('workspace-create-dialog', 'task-completion-dialog');
+        const close = () => overlay.remove();
+        overlay.addEventListener('click', event => {
+            if (event.target === overlay || event.target.closest('[data-close]')) close();
+        });
+        overlay.addEventListener('keydown', event => { if (event.key === 'Escape') close(); });
+        overlay.querySelector('form').addEventListener('submit', async event => {
+            event.preventDefault();
+            const data = new FormData(event.currentTarget);
+            const removePage = data.has('removePage');
+            const error = overlay.querySelector('[role=alert]');
+            if (removePage && (ImageUploader.activeProjects.has(id) || DeepCanvasManager.imports.has(id))) {
+                error.textContent = '图片仍在导入，请在导入完成后删除标注页';
                 return;
             }
-            if (this.deepCanvasManager?.project) {
-                this.deepCanvasManager.project.taskStatus = 'completed';
-                this.deepCanvasManager.project.completedAt = this.projectManager.loadProject(task.id).completedAt;
+            const deep = this.deepCanvasManager?.project.id === id ? this.deepCanvasManager : null;
+            const changes = {taskStatus: data.get('taskStatus')};
+            if (removePage) Object.assign(changes, {
+                annotationRemoved: true, drawingElements: [], dividerLines: [], textBoxes: [],
+                insertedImageBoxes: [], imageRegions: [], imageData: null, imageOnServer: false,
+                imageInIndexedDB: false, deepSceneSaved: false
+            });
+            if (!BusinessProjects.updateTask(this, id, changes)) {
+                error.textContent = '任务保存失败，请检查数据目录';
+                return;
             }
-            this.router.navigate('business-board', {tab: 'tasks'});
+            if (removePage) {
+                close();
+                if (deep) deep.deleted = true;
+                this.autoSaveManager?.stop();
+                this.imageCache.delete(id);
+                this.projectManager.clearProjectHistory(id);
+                this.router.navigate('business-board', {tab: 'tasks'});
+                await Promise.allSettled([
+                    (deep?.writeQueue || Promise.resolve()).then(() => this.projectManager.deleteDeepScene(id)),
+                    this.projectManager._deleteImageFromIndexedDB(id),
+                    ...(task.imageOnServer ? [fetch(`/api/projects/${encodeURIComponent(id)}/image`, {method: 'DELETE'})] : [])
+                ]);
+            }
+            close();
+            this.showSaveNotification('success', '已更新制版状态');
         });
+        document.body.append(overlay);
+        overlay.querySelector('[name=taskStatus]').focus();
     },
 
     /**
@@ -646,15 +665,16 @@ const AppProjectPersistence = {
     },
 
     createNewProject(mode = 'pim', businessProjectId = null) {
+        const date = new Date();
+        const projectName = `制版${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
         let project;
 
         if (this.projectManager) {
             // 使用ProjectManager创建项目
-            project = this.projectManager.createProject('新项目', mode);
+            project = this.projectManager.createProject(projectName, mode);
         } else {
             // 回退到直接操作LocalStorage
             const projectId = 'project_' + Date.now();
-            const projectName = '新项目';
             const now = new Date().toISOString();
 
             project = {

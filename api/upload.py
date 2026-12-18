@@ -75,6 +75,9 @@ def upload_image():
                     image_bytes = base64.b64decode(result['imageData'].split(',', 1)[1])
                     save_image(project_id, image_bytes)
                     result['imageStored'] = True
+                    if request.form.get('responseMode') == 'reference':
+                        result.pop('imageData', None)
+                        result.pop('imageUrl', None)
                     logger.info("项目原图已保存：任务=%s 图像字节=%d", project_id, len(image_bytes))
                 except (OSError, ValueError) as error:
                     logger.exception('保存项目图像失败: %s', error)

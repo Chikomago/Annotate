@@ -11,6 +11,7 @@ import re
 import html
 import uuid
 import math
+from datetime import date
 from typing import List, Dict, Optional, Tuple
 from docx import Document
 from docx.shared import Inches, Cm, Pt, RGBColor
@@ -46,9 +47,11 @@ class ExportService:
             if not current_template.is_file():
                 return {'success': False, 'code': 'TEMPLATE_MISSING', 'message': '请先在设置中上传 Word 模板'}
             doc = Document(current_template)
+            self._fill_update_date(doc)
             
             # 获取或创建表格
             table = self._get_or_create_table(doc)
+            self._fill_template_details(doc, project_data.get('templateDetails') or {})
             
             # 处理图像区域
             text_boxes = project_data.get('textBoxes', [])
@@ -109,6 +112,61 @@ class ExportService:
                 'message': f'导出失败: {str(e)}'
             }
     
+    def _fill_update_date(self, doc):
+        today = date.today().isoformat()
+        parts = [doc.element]
+        for related in doc.part.related_parts.values():
+            if related.content_type.endswith(('header+xml', 'footer+xml')):
+                parts.append(related.element)
+        for part in parts:
+            for paragraph in part.xpath('.//w:p'):
+                nodes = paragraph.xpath('./w:r/w:t | ./w:hyperlink/w:r/w:t')
+                text = ''.join(node.text or '' for node in nodes)
+                match = re.search(r'更新日期\s*[:：]\s*(?P<date>[\d./-]*)', text)
+                if not match:
+                    continue
+                start, end = match.span('date')
+                offset = 0
+                for node in nodes:
+                    value = node.text or ''
+                    next_offset = offset + len(value)
+                    if offset < start <= next_offset:
+                        local_start = start - offset
+                        node.text = value[:local_start] + today + value[max(local_start, end - offset):]
+                    elif start <= offset < end:
+                        node.text = value[end - offset:]
+                    offset = next_offset
+
+    def _fill_template_details(self, doc, details):
+        platforms = details.get('platforms') or []
+        values = {
+            '模板名称': details.get('name'),
+            '快麦注册名': details.get('account'),
+            '行业': details.get('industry'),
+            '宽度': details.get('width'),
+            '平台属性': '、'.join(str(platform) for platform in platforms),
+        }
+        for table in doc.tables:
+            for row in table.rows:
+                for label, target in zip(row.cells, row.cells[1:]):
+                    field = ''.join(label.text.split()).rstrip('：:')
+                    value = values.get(field)
+                    if label._tc is not target._tc and value not in (None, ''):
+                        paragraph = target.paragraphs[0]
+                        if paragraph.runs:
+                            paragraph.runs[0].text = str(value)
+                            for run in paragraph.runs[1:]:
+                                run.text = ''
+                        else:
+                            paragraph.add_run(str(value))
+                        run = paragraph.runs[0]
+                        run.font.name = '微软雅黑'
+                        run._element.get_or_add_rPr().rFonts.set(qn('w:eastAsia'), '微软雅黑')
+                        run.font.size = Pt(7.5)
+                        for extra in target.paragraphs[1:]:
+                            extra.clear()
+                        break
+
     def _get_or_create_table(self, doc: Document):
         """使用用户模板中的最后一张表格。"""
         return doc.tables[-1]

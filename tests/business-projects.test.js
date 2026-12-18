@@ -75,7 +75,7 @@ test('multiple brands and accounts retain legacy single-value compatibility', ()
     business.save([project]);
     assert.match(business.listView(app), /data-project-field="brands"[^>]*>品牌 A\n品牌 B<\/textarea>/);
     assert.match(business.detailView(app, 'biz-1'), /品牌 A、品牌 B/);
-    assert.match(business.boardView(app), /账号 1、账号 2/);
+    assert.match(business.boardView(app, '', 'projects'), /账号 1、账号 2/);
 });
 
 test('project detail omits retired tabs', () => {
@@ -102,7 +102,7 @@ test('custom progress labels are retired and projects fall back to pending', () 
     business.saveLabels({nature: ['常规'], progress: ['按时']});
     business.save([{id: 'biz-1', company: '甲', brand: '乙', progress: '按时'}]);
     assert.equal(business.labels().progress.includes('按时'), false);
-    assert.doesNotMatch(business.boardView(app), /按时/);
+    assert.doesNotMatch(business.boardView(app, '', 'projects'), /按时/);
     assert.equal(business.find('biz-1').progress, '待启动');
 });
 
@@ -137,7 +137,7 @@ test('retired requirement records remain saved and are hidden in project detail'
 
 test('board has one lane per configured progress stage', () => {
     const { business, app } = setup();
-    assert.equal((business.boardView(app).match(/data-drop-progress=/g) || []).length, business.labels().progress.length);
+    assert.equal((business.boardView(app, '', 'projects').match(/data-drop-progress=/g) || []).length, business.labels().progress.length);
 });
 
 test('knowledge cards keep existing image references without a type badge', () => {
@@ -156,7 +156,7 @@ test('production board preserves legacy active tasks and renders the acceptance 
         {id: 'acceptance', name: '验收样例', taskStatus: 'acceptance'},
         {id: 'done', name: '已完成样例', taskStatus: 'completed'}
     ];
-    const html = business.boardView(app, '', 'tasks');
+    const html = business.boardView(app);
     for (const [stage, id] of [['review', 'review'], ['active', 'legacy'], ['acceptance', 'acceptance'], ['completed', 'done']]) {
         assert.match(html, new RegExp('data-task-lane="' + stage + '"[^]*?data-task-card="' + id + '"'));
     }
@@ -169,7 +169,7 @@ test('task-only stages are absent from the project board and older projects appe
         {id: 'legacy-production', company: '乙', progress: '制版中'}
     ]);
     business.saveLabels({progress: ['待验收', '制版中']});
-    const board = business.boardView(app);
+    const board = business.boardView(app, '', 'projects');
     assert.doesNotMatch(board, /data-drop-progress="(?:待验收|制版中)"/);
     for (const id of ['legacy-acceptance', 'legacy-production']) {
         assert.equal(business.find(id).progress, '蓝图');

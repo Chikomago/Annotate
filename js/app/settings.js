@@ -32,10 +32,61 @@ const AppSettings = {
             this.initImageQualitySlider();
             this.initPimTemplateSetting();
             this.initRuntimeSettings();
+            this.initStorageSettings();
 
             debugLogger.checkpoint('设置页面初始化完成');
             debugLogger.return('initSettingsPage');
         }, 0);
+    },
+
+    initStorageSettings() {
+        const list = document.querySelector('[data-storage-list]');
+        if (!list) return;
+        const total = document.querySelector('[data-storage-total]');
+        const refresh = document.querySelector('[data-storage-refresh]');
+        const format = bytes => {
+            const units = ['B','KB','MB','GB','TB'];
+            const index = Math.min(units.length-1, bytes ? Math.floor(Math.log(bytes)/Math.log(1024)) : 0);
+            return `${(bytes/1024**index).toLocaleString('zh-CN',{maximumFractionDigits:index?1:0})} ${units[index]}`;
+        };
+        const load = async () => {
+            refresh.disabled = true;
+            try {
+                const response = await fetch('/api/runtime/storage',{cache:'no-store'});
+                if (!response.ok) throw new Error('无法读取存储占用');
+                const result = await response.json();
+                if (!list.isConnected) return;
+                total.textContent = `本地数据共 ${format(result.total)}`;
+                list.replaceChildren();
+                const details = document.createElement('details');
+                const summary = document.createElement('summary');
+                const remaining = result.items.length - 3;
+                summary.textContent = `展开其余 ${remaining} 项`;
+                details.ontoggle = () => {
+                    summary.textContent = details.open ? '收起' : `展开其余 ${remaining} 项`;
+                };
+                details.append(summary);
+                const items = result.items.sort((a, b) => b.bytes - a.bytes);
+                for (const [index, item] of items.entries()) {
+                    const row = document.createElement('div');
+                    row.className = 'settings-storage-row';
+                    const label = document.createElement('span');
+                    label.textContent = item.label;
+                    const bar = document.createElement('progress');
+                    bar.max = Math.max(1,result.total);
+                    bar.value = item.bytes;
+                    bar.setAttribute('aria-label',item.label);
+                    const size = document.createElement('span');
+                    size.textContent = format(item.bytes);
+                    row.append(label, bar, size);
+                    (index < 3 ? list : details).append(row);
+                }
+                if (remaining > 0) list.append(details);
+            } catch(error) { total.textContent = error.message; }
+            finally { refresh.disabled = false; }
+        };
+        refresh.onclick = load;
+        void load();
     },
 
     initRuntimeSettings() {

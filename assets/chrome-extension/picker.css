@@ -1,0 +1,19 @@
+* { box-sizing: border-box; }
+body { min-width: 0; margin: 0; padding: 12px; font: 13px/1.5 system-ui, sans-serif; color: #1c2939; background: #f4f6f8; }
+[hidden] { display: none !important; }
+button { font: inherit; color: inherit; cursor: pointer; border: 0; border-radius: 8px; background: #fff; text-align: left; padding: 9px 12px; }
+button:hover { color: #106099; background: #e7eff6; }
+#systems { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 10px; background: #e8edf1; }
+#systems button { text-align: center; background: transparent; color: #526171; padding: 6px; }
+#systems button[aria-pressed="true"] { background: #fff; color: #106099; font-weight: 600; }
+#search { width: 100%; padding: 8px 10px; margin: 10px 0; border: 1px solid #d5dee6; border-radius: 8px; background: #fff; font: inherit; outline: none; }
+#accounts { display: grid; gap: 5px; max-height: 238px; overflow: auto; }
+#accounts button { overflow-wrap: anywhere; }
+#status { margin: 8px 0 0; color: #526171; overflow-wrap: anywhere; }
+#status:empty { display: none; }
+#unlock { display: grid; gap: 9px; margin-top: 6px; }
+#unlock label { display: grid; gap: 5px; }
+#unlock input { width: 100%; padding: 9px; border: 0; border-radius: 8px; background: white; font: inherit; }
+#unlock button { text-align: center; }
+#unlock button[type=submit] { background: #106099; color: white; }
+#unlock button:disabled { opacity: .5; }

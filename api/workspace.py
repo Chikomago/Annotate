@@ -12,7 +12,7 @@ from flask import Blueprint, jsonify, request, send_file
 
 bp = Blueprint('workspace', __name__)
 KEY = re.compile(
-    r'(projects|businessProjectsV1|businessProjectLabelsV1|businessContentV1|businessTodosV1|scriptWorkbenchV1|scriptWorkbenchJsV1|scriptWorkbenchPythonV1|sidebarNavigationOrderV1'
+    r'(projects|businessProjectsV1|businessProjectLabelsV1|businessContentV1|deliveryScreenshotsV1|businessTodosV1|scriptWorkbenchV1|scriptWorkbenchJsV1|scriptWorkbenchPythonV1|sidebarNavigationOrderV1'
     r'|quickTexts|hotkeys|settings|autoSave|imageQuality|project_history_[A-Za-z0-9_-]+|sticky_note_[a-f0-9-]{36})'
 )
 ASSET = re.compile(r'(project_|rich_)[A-Za-z0-9_-]+')

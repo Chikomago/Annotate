@@ -40,13 +40,22 @@ const ThemeManager = {
         });
         if (persist) {
             try { localStorage.setItem(this.key, mode); } catch (_) { /* Storage can be unavailable. */ }
+            this.saveStartupAppearance(mode);
         }
+    },
+
+    saveStartupAppearance(mode) {
+        if (!window.__TAURI_INTERNALS__) return;
+        void fetch('/api/runtime/appearance', {
+            method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({mode})
+        }).catch(() => {});
     },
 
     bootstrap() {
         this.media = window.matchMedia?.('(prefers-color-scheme: dark)') || null;
         const mode = this.saved();
         this.apply(mode);
+        this.saveStartupAppearance(mode);
         if (this.media) {
             const update = () => { if (this.current() === 'system') this.apply('system'); };
             if (this.media.addEventListener) this.media.addEventListener('change', update);

@@ -230,7 +230,7 @@ const Pages = {
         <header class="annotation-header workbench-topbar border-b workbench-border flex items-center justify-between px-4 sm:px-6 shrink-0 z-10">
             <div class="flex items-center text-sm sm:text-base">
                 <span class="deep-mode-badge">PIM</span>
-                <input id="project-name" type="text" aria-label="项目名称" class="text-white font-medium bg-transparent border-none outline-none workbench-hover workbench-focus focus:ring-1 focus:ring-primary rounded px-2 py-1" style="width: auto; min-width: 80px; max-width: 400px;" value="${params.name || '未命名项目'}" />
+                <input id="project-name" type="hidden" value="${BusinessProjects.escape(params.name || '未命名项目')}" /><button id="pim-edit-details" type="button" class="workbench-task-name" title="编辑制版资料"><span data-task-name>${BusinessProjects.escape(params.name || '未命名项目')}</span><span class="material-symbols-outlined" aria-hidden="true">edit</span></button>
             </div>
             <div class="workbench-topbar-actions flex items-center gap-2">
                 <button id="complete-btn" class="annotation-action flex items-center justify-center h-8 px-3 rounded-md text-xs font-medium transition-colors">
@@ -416,7 +416,7 @@ const Pages = {
     deepCanvas: (params) => `
         <div class="deep-page">
             <header class="deep-header workbench-topbar">
-                <div class="deep-heading"><span class="deep-mode-badge">深绘</span><input id="deep-project-name" type="text" aria-label="任务名称" value="${String(params.name || '新项目').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}" /></div>
+                <div class="deep-heading"><span class="deep-mode-badge">深绘</span><input id="deep-project-name" type="hidden" value="${String(params.name || '新项目').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}" /><button id="deep-edit-details" type="button" class="workbench-task-name" title="编辑制版资料"><span data-task-name>${String(params.name || '新项目').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}</span><span class="material-symbols-outlined" aria-hidden="true">edit</span></button></div>
                 <div class="deep-actions workbench-topbar-actions"><button id="deep-save" type="button" class="deep-button deep-button-primary"><span class="material-symbols-outlined">save</span>保存</button><button id="deep-export" type="button" class="deep-button"><span class="material-symbols-outlined">download</span>导出图像</button><button id="deep-complete" type="button" class="deep-button"><span class="material-symbols-outlined">check_circle</span>完成</button><button id="deep-delete" type="button" class="deep-button deep-button-danger" title="删除任务"><span class="material-symbols-outlined">delete</span>删除</button></div>
             </header>
             <div class="deep-toolbar workbench-tools" role="toolbar" aria-label="深绘工具">
@@ -432,7 +432,7 @@ const Pages = {
             <div id="deep-viewport" class="deep-viewport" tabindex="0" aria-label="无限画布；双指滚动平移，捏合缩放，空格拖动平移">
                 <canvas id="deep-canvas"></canvas>
                 <div id="deep-context-menu" class="deep-context-menu" role="menu" aria-label="画布操作" hidden><button type="button" role="menuitem" data-deep-add="rectangle"><span class="material-symbols-outlined">crop_square</span>矩形</button><button type="button" role="menuitem" data-deep-add="text"><span class="material-symbols-outlined">text_fields</span>文字</button><button type="button" role="menuitem" data-deep-add="image"><span class="material-symbols-outlined">add_photo_alternate</span>图片</button><button type="button" role="menuitem" data-deep-add="delete" hidden><span class="material-symbols-outlined">delete</span>删除</button></div>
-                <div id="deep-empty" class="deep-empty"><span class="material-symbols-outlined">dashboard_customize</span><strong>从一张图开始，或直接绘制</strong><span>支持 PSD、PSB、WebP、PNG、JPG、GIF；也可拖放或粘贴图像</span><button type="button" id="deep-empty-import">导入图像</button></div>
+                <div id="deep-empty" class="deep-empty" role="button" tabindex="0"><span class="material-symbols-outlined">cloud_upload</span><strong>拖拽图像到此处或点击上传</strong><span>支持 PNG, JPG, JPEG, GIF, WebP, PSD, PSB</span></div>
                 <textarea id="deep-text-editor" class="deep-text-editor" aria-label="直接编辑画布文字" wrap="off" spellcheck="false" hidden></textarea>
                 <div id="deep-object-properties" class="deep-object-properties" role="group" aria-label="元素属性" hidden>
                     <div class="deep-color-control"><span>颜色</span><button id="deep-color-trigger" class="deep-color-trigger" type="button" aria-label="选择颜色" aria-expanded="false" aria-controls="deep-color-palette"><span id="deep-color-current" class="deep-color-current"></span></button>
@@ -581,6 +581,21 @@ const Pages = {
                         </div>
                         <pre id="runtime-log-content" class="min-h-20 max-h-64 overflow-auto rounded-lg bg-slate-50 dark:bg-[#111920] p-3 text-xs leading-relaxed text-slate-700 dark:text-slate-300 whitespace-pre-wrap break-all" aria-live="polite">正在读取…</pre>
                     </div>
+                </div>
+            </section>
+            <section class="settings-storage mb-10">
+                <h2 class="text-slate-900 dark:text-white text-[22px] font-bold leading-tight tracking-[-0.015em] pb-4 border-b border-gray-200 dark:border-border-dark mb-6">
+                    存储
+                </h2>
+                <div class="p-5 rounded-xl bg-white dark:bg-surface-dark border border-gray-200 dark:border-border-dark shadow-sm">
+                    <div class="flex items-center justify-between gap-4 mb-3">
+                        <div>
+                            <p class="text-slate-900 dark:text-white text-base font-medium">存储明细</p>
+                            <p data-storage-total role="status" class="text-slate-500 dark:text-text-secondary text-xs mt-1">正在统计存储占用…</p>
+                        </div>
+                        <button type="button" data-storage-refresh class="shrink-0 px-4 py-2 bg-slate-100 dark:bg-[#283039] hover:bg-slate-200 dark:hover:bg-[#3b4754] text-slate-900 dark:text-white rounded-lg text-sm font-medium">刷新</button>
+                    </div>
+                    <div data-storage-list></div>
                 </div>
             </section>
         </div>

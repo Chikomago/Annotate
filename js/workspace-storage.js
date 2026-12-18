@@ -1,6 +1,6 @@
 /* Existing workbench records stay available synchronously while writes reach disk. */
 (() => {
-    const matchingKey = /^(projects|businessProjectsV1|businessProjectLabelsV1|businessContentV1|businessTodosV1|scriptWorkbenchV1|scriptWorkbenchJsV1|scriptWorkbenchPythonV1|sidebarNavigationOrderV1|quickTexts|hotkeys|settings|autoSave|imageQuality|project_history_[A-Za-z0-9_-]+|sticky_note_[a-f0-9-]{36})$/;
+    const matchingKey = /^(projects|businessProjectsV1|businessProjectLabelsV1|businessContentV1|deliveryScreenshotsV1|businessTodosV1|scriptWorkbenchV1|scriptWorkbenchJsV1|scriptWorkbenchPythonV1|sidebarNavigationOrderV1|quickTexts|hotkeys|settings|autoSave|imageQuality|project_history_[A-Za-z0-9_-]+|sticky_note_[a-f0-9-]{36})$/;
     const pendingKey = 'annoWorkspacePendingV1';
     const migratedKey = 'annoWorkspaceMigratedV1';
     const writes = new Map();

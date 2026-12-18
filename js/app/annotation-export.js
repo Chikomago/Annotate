@@ -108,6 +108,13 @@ const AppAnnotationExport = {
             // 添加图片质量参数
             const imageQuality = parseInt((globalThis.AnnoRecords || localStorage).getItem('imageQuality') || '85');
             exportData.imageQuality = imageQuality;
+            exportData.templateDetails = {
+                name: project.name,
+                account: project.account,
+                industry: project.industry,
+                width: project.templateWidth ?? (project.sourceImageWidth || project.imageWidth),
+                platforms: project.platforms
+            };
             await this.restoreRichImagesForExport(exportData.textBoxes);
 
             debugLogger.checkpoint('导出数据收集完成', {
@@ -125,6 +132,7 @@ const AppAnnotationExport = {
 
             // 调用后端API - 直接返回文件流
             debugLogger.step('调用后端导出API');
+            exportData.desktopExport = Boolean(globalThis.window?.__TAURI_INTERNALS__);
             const response = await fetch('/api/export', {
                 method: 'POST',
                 headers: {
@@ -138,6 +146,13 @@ const AppAnnotationExport = {
                 ok: response.ok,
                 statusText: response.statusText
             });
+
+            if (response.ok && exportData.desktopExport) {
+                const exported = await response.json();
+                this.showExportNotification('success', '导出成功', exported.id);
+                debugLogger.return('handleExport', true);
+                return;
+            }
 
             if (response.ok) {
                 // 从响应头获取文件名
@@ -158,11 +173,8 @@ const AppAnnotationExport = {
                 const link = document.createElement('a');
                 link.href = url;
                 link.download = filename;
-                document.body.appendChild(link);
                 link.click();
-                document.body.removeChild(link);
-                window.URL.revokeObjectURL(url);
-
+                setTimeout(() => window.URL.revokeObjectURL(url), 1000);
                 this.showExportNotification('success', '导出成功');
                 debugLogger.logAction('导出项目成功', {
                     projectId: project.id,
@@ -275,52 +287,76 @@ const AppAnnotationExport = {
      * @param {string} type - 通知类型 ('loading', 'success', 'error')
      * @param {string} message - 通知消息
      */
-    showExportNotification(type, message) {
-        // 移除之前的导出通知
-        const existingNotification = document.querySelector('.export-notification');
-        if (existingNotification) {
-            existingNotification.remove();
+    showExportNotification(type, message, exportId, {folderOnly = false, channel = 'export'} = {}) {
+        let stack = document.querySelector('.workbench-notifications');
+        if (!stack) {
+            stack = document.createElement('div');
+            stack.className = 'workbench-notifications';
+            document.body.append(stack);
         }
+        stack.querySelector(`[data-notification="${channel}"]`)?.remove();
 
-        // 创建通知元素
         const notification = document.createElement('div');
-        notification.className = 'export-notification fixed top-4 right-4 z-50 px-4 py-3 rounded-lg shadow-lg flex items-center gap-2 transition-all duration-300 transform translate-x-full';
+        notification.className = 'workbench-notification';
+        notification.dataset.notification = channel;
+        notification.dataset.state = type;
+        notification.setAttribute('role', type === 'error' ? 'alert' : 'status');
 
-        if (type === 'loading') {
-            notification.classList.add('bg-blue-500', 'text-white');
-            notification.innerHTML = `
-                <span class="material-symbols-outlined text-[20px] animate-spin">sync</span>
-                <span class="text-sm font-medium">${message}</span>
-            `;
-        } else if (type === 'success') {
-            notification.classList.add('bg-green-500', 'text-white');
-            notification.innerHTML = `
-                <span class="material-symbols-outlined text-[20px]">check_circle</span>
-                <span class="text-sm font-medium">${message}</span>
-            `;
-        } else {
-            notification.classList.add('bg-red-500', 'text-white');
-            notification.innerHTML = `
-                <span class="material-symbols-outlined text-[20px]">error</span>
-                <span class="text-sm font-medium">${message}</span>
-            `;
+        const icon = document.createElement('span');
+        icon.className = 'material-symbols-outlined notification-icon';
+        icon.setAttribute('aria-hidden', 'true');
+        icon.textContent = {loading:'progress_activity', success:'check_circle', error:'error'}[type] || 'info';
+        const content = document.createElement('div');
+        content.className = 'notification-content';
+        const text = document.createElement('p');
+        text.textContent = message;
+        content.append(text);
+        notification.append(icon, content);
+
+        let timer;
+        const dismiss = () => {
+            clearTimeout(timer);
+            notification.classList.add('is-leaving');
+            setTimeout(() => notification.remove(), 180);
+        };
+        const close = document.createElement('button');
+        close.type = 'button';
+        close.className = 'notification-close';
+        close.setAttribute('aria-label', '关闭通知');
+        close.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">close</span>';
+        close.onclick = dismiss;
+        if (type !== 'loading') notification.append(close);
+        if (exportId) {
+            const actions = document.createElement('div');
+            actions.className = 'notification-actions';
+            const exportActions = [['folder', 'folder_open', '打开文件夹']];
+            if (!folderOnly) exportActions.push(['file', 'open_in_new', '打开文件']);
+            for (const [action, symbol, label] of exportActions) {
+                const control = document.createElement('button');
+                control.type = 'button';
+                const glyph = document.createElement('span');
+                glyph.className = 'material-symbols-outlined';
+                glyph.setAttribute('aria-hidden', 'true');
+                glyph.textContent = symbol;
+                control.append(glyph, document.createTextNode(label));
+                control.onclick = async () => {
+                    try {
+                        const response = await fetch(`/api/runtime/exports/${exportId}/${action}`, {method:'POST'});
+                        if (!response.ok) throw new Error((await response.json()).error);
+                    } catch (error) {
+                        this.showSaveNotification('error', error.message);
+                    }
+                };
+                actions.append(control);
+            }
+            content.append(actions);
         }
-
-        document.body.appendChild(notification);
-
-        // 动画显示
-        requestAnimationFrame(() => {
-            notification.classList.remove('translate-x-full');
-        });
-
-        // 非loading状态3秒后自动消失
+        stack.append(notification);
         if (type !== 'loading') {
-            setTimeout(() => {
-                notification.classList.add('translate-x-full');
-                setTimeout(() => {
-                    notification.remove();
-                }, 300);
-            }, 3000);
+            const startTimer = () => { timer = setTimeout(dismiss, exportId ? 5000 : 3000); };
+            notification.addEventListener('mouseenter', () => clearTimeout(timer));
+            notification.addEventListener('mouseleave', startTimer);
+            startTimer();
         }
     },
 

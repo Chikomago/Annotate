@@ -146,7 +146,7 @@ const BusinessProjects = {
     inlineField(project, key, label, type = 'text') {
         const value = this.inlineValue(project, key);
         const attrs = `data-project-field="${key}" aria-label="${label}"`;
-        if (key === 'brands' || key === 'accounts') return `<textarea ${attrs} rows="${Math.min(2, value.split('\n').length)}">${this.escape(value)}</textarea>`;
+        if (key === 'brands' || key === 'accounts') return key === 'accounts' ? `<div class="workspace-task-vault-input"><textarea ${attrs} rows="${Math.min(2, value.split('\n').length)}">${this.escape(value)}</textarea><button type="button" data-project-vault-account aria-label="从密码本选择账号" title="从密码本选择账号"><span class="material-symbols-outlined">menu_book</span></button></div>` : `<textarea ${attrs} rows="${Math.min(2, value.split('\n').length)}">${this.escape(value)}</textarea>`;
         if (key === 'progress') {
             const options = this.defaultProgress.map(choice => `<option value="${choice}" ${choice === value ? 'selected' : ''}>${choice}</option>`).join('');
             return `<select ${attrs}>${options}</select>`;
@@ -198,8 +198,8 @@ const BusinessProjects = {
         return this.shell('项目管理', this.button('新建项目', 'new'), `<section class="workspace-surface workspace-project-list">${toolbar}<table class="workspace-project-table"><colgroup>${widths.map(width => `<col style="width:${100 * width / totalWidth}%">`).join('')}</colgroup><thead><tr>${headers.map((title, index) => `<th scope="col">${title}${index < headers.length - 1 ? `<button type="button" data-column-resize="${index}" aria-label="调整${title}列宽"></button>` : ''}</th>`).join('')}</tr></thead><tbody id="business-project-rows">${rows}</tbody></table><p id="business-project-empty" class="workspace-empty" ${rows ? 'hidden' : ''}>${rows ? '没有符合条件的项目。' : '还没有项目，可先新建一个。'}</p></section>`);
     },
     boardView(app, selectedId = '', selectedTab = '') {
-        const taskTab = selectedTab === 'tasks';
-        const tabs = `<nav class="workspace-tabs workspace-segment-tabs" aria-label="看板类型"><a role="tab" aria-selected="${!taskTab}" href="#business-board">项目</a><a role="tab" aria-selected="${taskTab}" href="#business-board?tab=tasks">制版任务</a></nav>`;
+        const taskTab = selectedTab === 'tasks' || (selectedTab !== 'projects' && !selectedId);
+        const tabs = `<nav class="workspace-tabs workspace-segment-tabs" aria-label="看板类型"><a role="tab" aria-selected="${taskTab}" href="#business-board?tab=tasks">制版任务</a><a role="tab" aria-selected="${!taskTab}" href="#business-board?tab=projects">项目</a></nav>`;
         return this.shell('看板', this.button(taskTab ? '新建' : '新建项目', 'new'),
             tabs + (taskTab ? this.taskBoard(app) : this.projectBoard(app, selectedId)));
     },
@@ -244,7 +244,7 @@ const BusinessProjects = {
                     const project = projects.get(task.businessProjectId);
                     return `<article class="workspace-board-card" data-task-card="${id}">
                         <div>
-                            <a draggable="false" class="workspace-board-title" href="#annotation?id=${encodeURIComponent(task.id)}">${this.escape(task.name)}</a>
+                            ${task.annotationRemoved ? `<span class="workspace-board-title">${this.escape(task.name)}</span>` : `<a draggable="false" class="workspace-board-title" href="#annotation?id=${encodeURIComponent(task.id)}">${this.escape(task.name)}</a>`}
                             <div class="workspace-board-meta"><span>${task.mode === 'deep' ? '深绘' : 'PIM'}</span>${project ? `<span>${this.escape(project)}</span>` : ''}</div>
                         </div>
                         <button type="button" class="workspace-board-edit" aria-label="编辑任务" title="编辑任务" data-business-action="edit-task" data-task-id="${id}"><span class="material-symbols-outlined" aria-hidden="true">edit</span></button>
@@ -260,6 +260,9 @@ const BusinessProjects = {
         Object.assign(task, changes);
         task.completedAt = this.taskStage(task) === 'completed' ? task.completedAt || new Date().toISOString() : null;
         if (!manager.saveProject(task)) return false;
+        if (app.deepCanvasManager?.project?.id === id) {
+            Object.assign(app.deepCanvasManager.project, changes, {completedAt: task.completedAt});
+        }
         app.loadProjectList?.();
         return true;
     },
@@ -321,36 +324,287 @@ const BusinessProjects = {
             if (suppressClick) { event.preventDefault(); event.stopImmediatePropagation(); }
         }, true);
     },
-    showTaskForm(app, id) {
+    taskPlatforms: [
+        '天猫', '淘宝', '京东', '京东自营', '唯品会', '拼多多', '抖音', '快手',
+        '小红书', '得物', '有赞', '微盟', '驿氪', '苏宁', '1688', '爱库存',
+        '蘑菇街', '好衣库', '当当', '晓柚', '微信小店', '京东到家', '美团闪购',
+        '考拉', '速卖通', '抖音小时达', 'Lazada', '拼多多跨境（temu）',
+        '顾家商城', '赫基微商城', 'TikTok', '饿了么零售'
+    ],
+    deliveryField() {
+        return `
+            <section aria-label="交付截图">
+                <div class="task-delivery-header">
+                    <span>交付截图</span>
+                    <button type="button" data-delivery-upload title="新图片会替换当前截图">上传图片</button>
+                    <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-delivery-files hidden>
+                </div>
+                <div class="task-delivery-frame" tabindex="0" role="group" aria-label="交付截图">
+                    <div class="task-delivery-previews"></div>
+                    <p>点击这里，再粘贴图片</p>
+                </div>
+            </section>`;
+    },
+    bindDeliveryField(overlay, manager, record, error, isSaving) {
+        const previews = overlay.querySelector('.task-delivery-previews');
+        const savedScreenshot = record?.deliveryScreenshots?.at(-1);
+        let screenshot = savedScreenshot ? {id: savedScreenshot} : null;
+        const previewDialog = document.createElement('dialog');
+        previewDialog.className = 'task-delivery-preview';
+        previewDialog.setAttribute('aria-label', '交付截图预览');
+        const previewImage = document.createElement('img');
+        previewImage.alt = '交付截图';
+        previewDialog.append(previewImage);
+        previewDialog.addEventListener('click', event => {
+            if (event.target === previewDialog) previewDialog.close();
+        });
+        overlay.append(previewDialog);
+        let closed = false;
+        const close = () => {
+            closed = true;
+            if (screenshot?.url) URL.revokeObjectURL(screenshot.url);
+            previewDialog.remove();
+        };
+        const renderScreenshot = async item => {
+            const blob = item.file || await manager.loadRichImage(item.id);
+            if (closed || screenshot !== item) return;
+            const row = document.createElement('div');
+            if (blob) {
+                item.url = URL.createObjectURL(blob);
+                const preview = document.createElement('button');
+                preview.type = 'button';
+                preview.setAttribute('aria-label', '预览交付截图');
+                const image = document.createElement('img');
+                image.src = item.url;
+                image.alt = '交付截图';
+                preview.append(image);
+                preview.onclick = () => {
+                    previewImage.src = item.url;
+                    previewDialog.showModal();
+                };
+                row.append(preview);
+            } else {
+                row.append('截图无法读取');
+            }
+            const remove = document.createElement('button');
+            remove.type = 'button';
+            remove.textContent = '移除截图';
+            remove.onclick = () => {
+                if (isSaving()) return;
+                screenshot = null;
+                frame.focus();
+                if (item.url) URL.revokeObjectURL(item.url);
+                row.remove();
+            };
+            row.append(remove);
+            previews.replaceChildren(row);
+        };
+        if (screenshot) void renderScreenshot(screenshot);
+        const addFiles = files => {
+            if (isSaving()) return;
+            const file = Array.from(files).find(item => /^image\/(png|jpeg|webp|gif)$/.test(item.type));
+            if (!file) {
+                error.textContent = '请选择 PNG、JPEG、WebP 或 GIF 图片';
+                return;
+            }
+            if (screenshot?.url) URL.revokeObjectURL(screenshot.url);
+            screenshot = {file};
+            error.textContent = '';
+            void renderScreenshot(screenshot);
+        };
+        const fileInput = overlay.querySelector('[data-delivery-files]');
+        overlay.querySelector('[data-delivery-upload]').onclick = () => fileInput.click();
+        const frame = overlay.querySelector('.task-delivery-frame');
+        frame.addEventListener('click', event => {
+            if (!event.target.closest('button')) frame.focus();
+        });
+        fileInput.addEventListener('change', event => {
+            addFiles(event.target.files);
+            event.target.value = '';
+        });
+        frame.addEventListener('paste', event => {
+            if (!event.clipboardData?.files.length) return;
+            event.preventDefault();
+            addFiles(event.clipboardData.files);
+        });
+        return {
+            close,
+            isPreviewOpen: () => previewDialog.open,
+            async save() {
+                if (!screenshot) return {deliveryScreenshots: [], deliveryScreenshotMonth: null};
+                if (!screenshot.id) {
+                    screenshot.id = await manager.saveRichImage(screenshot.file);
+                    if (!screenshot.id) throw new Error('截图保存失败，请检查数据目录');
+                }
+                const now = new Date();
+                const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+                return {
+                    deliveryScreenshots: [screenshot.id],
+                    deliveryScreenshotMonth: screenshot.file ? month : record?.deliveryScreenshotMonth || record?.updatedAt?.slice(0, 7) || month
+                };
+            }
+        };
+    },
+    async removeReplacedDeliveryImages(app, previous, current, storageKey) {
+        const retained = new Set(current?.deliveryScreenshots || []);
+        const replaced = [...new Set(previous?.deliveryScreenshots || [])].filter(id => !retained.has(id));
+        if (!replaced.length) return;
+        try {
+            await globalThis.AnnoRecords?.flush(storageKey);
+            const manager = app.projectManager;
+            const records = [...this.projects(), ...manager.listProjects(), ...this.read('deliveryScreenshotsV1', [])];
+            const referenced = new Set(records.flatMap(record => record.deliveryScreenshots || []));
+            const removed = await Promise.all(replaced.filter(id => !referenced.has(id)).map(id => manager.deleteRichImage(id)));
+            if (!removed.every(Boolean)) throw new Error('Screenshot cleanup failed');
+        } catch (error) {
+            console.error(error);
+            app.showSaveNotification('error', '截图记录已更新，图片文件清理失败，请检查数据目录');
+        }
+    },
+    showTaskForm(app, id, onSave = () => app.router.reload()) {
         const task = app.projectManager?.loadProject(id);
         if (!task) return;
+        const deep = app.deepCanvasManager;
+        const sourceImage = deep?.project?.id === id ? deep.objects.find(item => item.type === 'image') : null;
+        const width = task.templateWidth ?? (sourceImage?.sourceWidth || sourceImage?.w || task.sourceImageWidth || task.imageWidth || '');
+        const platforms = new Set(task.platforms || []);
         const overlay = document.createElement('div');
         overlay.className = 'workspace-form-overlay';
-        overlay.innerHTML = WorkspaceForm.dialog('production-task-title', '编辑制版任务', `
-            <label><span>任务名称</span><input name="name" required value="${this.escape(task.name)}"></label>
+        overlay.innerHTML = WorkspaceForm.dialog('production-task-title', '编辑制版资料', `
+            <div class="workspace-form-grid">
+                <label><span>公司名</span><input name="company" value="${this.escape(task.company || '')}"></label>
+                <label><span>模板名称</span><input name="name" required value="${this.escape(task.name)}"></label>
+                <label><span>工作量</span><input name="workload" value="${this.escape(task.workload ?? '')}"></label>
+                <div class="workspace-task-vault-field">
+                    <label for="production-account"><span>账号</span></label>
+                    <div class="workspace-task-vault-input">
+                        <input id="production-account" name="account" value="${this.escape(task.account || '')}">
+                        <button type="button" data-vault-account aria-expanded="false" aria-label="从密码本选择账号" title="从密码本选择账号">
+                            <span class="material-symbols-outlined" aria-hidden="true">menu_book</span>
+                        </button>
+                    </div>
+                </div>
+                <label><span>行业</span><input name="industry" value="${this.escape(task.industry || '')}"></label>
+                <label><span>宽度（px）</span><input name="templateWidth" type="number" min="1" step="1" value="${this.escape(width)}"></label>
+            </div>
+            <div class="task-platform-picker">
+                <button type="button" data-platform-trigger aria-expanded="false" aria-controls="task-platform-popover"><span>平台</span><span data-platform-summary></span><span class="material-symbols-outlined" aria-hidden="true">expand_more</span></button>
+                <div class="task-platform-popover" id="task-platform-popover" hidden>
+                <input type="search" data-platform-search placeholder="搜索平台" aria-label="搜索平台">
+                <div class="task-platform-options" aria-label="平台列表">
+                    ${this.taskPlatforms.map(platform => `<label><input type="checkbox" name="platform" value="${this.escape(platform)}" ${platforms.has(platform) ? 'checked' : ''}><span>${this.escape(platform)}</span></label>`).join('')}
+                </div>
+                <p data-platform-empty hidden>没有匹配的平台</p>
+                </div>
+            </div>
+            ${this.deliveryField()}
             <div class="workspace-form-grid">
                 <label><span>状态</span><select name="taskStatus">${Object.entries(this.taskStages).map(([key, title]) => `<option value="${key}" ${key === this.taskStage(task) ? 'selected' : ''}>${title}</option>`).join('')}</select></label>
                 <label><span>所属项目</span><select name="businessProjectId"><option value="">未关联项目</option>${this.projects().map(project => `<option value="${this.escape(project.id)}" ${task.businessProjectId === project.id ? 'selected' : ''}>${this.escape(this.projectName(project))}</option>`).join('')}</select></label>
             </div><p role="alert" class="workspace-form-error"></p>`,
             '<button type="button" data-close>取消</button><button type="submit">保存</button>');
         WorkspaceForm.enhance(overlay);
-        const close = () => { overlay.remove(); document.removeEventListener('keydown', onKey); };
-        const onKey = event => { if (event.key === 'Escape') close(); };
+        const vaultTrigger = overlay.querySelector('[data-vault-account]');
+        vaultTrigger.onclick = () => ResourceHub.pickVaultAccount(overlay.querySelector('[name=account]'), vaultTrigger, task.mode === 'deep' ? 'deep' : 'pim');
+        const platformPicker = overlay.querySelector('.task-platform-picker');
+        const platformTrigger = platformPicker.querySelector('[data-platform-trigger]');
+        const platformPanel = platformPicker.querySelector('.task-platform-popover');
+        const platformSearch = platformPicker.querySelector('[data-platform-search]');
+        const placePlatformPanel = () => {
+            const rect = platformTrigger.getBoundingClientRect();
+            const below = innerHeight - rect.bottom;
+            const above = rect.top;
+            const openAbove = below < 240 && above > below;
+            platformPanel.style.left = `${rect.left}px`;
+            platformPanel.style.width = `${rect.width}px`;
+            platformPanel.style.maxHeight = `${Math.max(0, (openAbove ? above : below) - 12)}px`;
+            platformPanel.style.top = openAbove ? 'auto' : `${rect.bottom + 6}px`;
+            platformPanel.style.bottom = openAbove ? `${innerHeight - rect.top + 6}px` : 'auto';
+        };
+        const closePlatformPanel = () => {
+            platformPanel.hidden = true;
+            platformTrigger.setAttribute('aria-expanded', 'false');
+        };
+        platformTrigger.onclick = () => {
+            if (!platformPanel.hidden) return closePlatformPanel();
+            placePlatformPanel();
+            platformPanel.hidden = false;
+            platformTrigger.setAttribute('aria-expanded', 'true');
+            platformSearch.focus({preventScroll: true});
+        };
+        overlay.addEventListener('pointerdown', event => {
+            if (!platformPicker.contains(event.target)) closePlatformPanel();
+        });
+        overlay.addEventListener('scroll', event => {
+            if (!platformPanel.hidden && !platformPanel.contains(event.target)) placePlatformPanel();
+        }, true);
+        platformPicker.addEventListener('keydown', event => {
+            if (event.key === 'Escape' && !platformPanel.hidden) {
+                event.stopPropagation();
+                closePlatformPanel();
+                platformTrigger.focus();
+            }
+        });
+        const platformOptions = [...platformPicker.querySelectorAll('[name=platform]')];
+        const updatePlatformSummary = () => {
+            const selected = platformOptions.filter(option => option.checked).map(option => option.value);
+            platformPicker.querySelector('[data-platform-summary]').textContent = selected.join('、') || '选择平台';
+        };
+        updatePlatformSummary();
+        platformPicker.addEventListener('change', updatePlatformSummary);
+        platformPicker.querySelector('[data-platform-search]').addEventListener('input', event => {
+            const query = event.target.value.trim().toLowerCase();
+            let found = false;
+            for (const option of platformOptions) {
+                const matches = option.value.toLowerCase().includes(query);
+                option.closest('label').hidden = !matches;
+                found ||= matches;
+            }
+            platformPicker.querySelector('[data-platform-empty]').hidden = found;
+        });
+        const manager = app.projectManager;
+        const error = overlay.querySelector('[role=alert]');
+        let saving = false;
+        const delivery = this.bindDeliveryField(overlay, manager, task, error, () => saving);
+        const close = () => {
+            if (saving) return;
+            vaultTrigger.closeVaultPicker?.();
+            delivery.close();
+            overlay.remove();
+        };
+        overlay.addEventListener('keydown', event => {
+            if (event.key === 'Escape' && !delivery.isPreviewOpen()) close();
+        });
         overlay.addEventListener('click', event => { if (event.target === overlay || event.target.closest('[data-close]')) close(); });
-        overlay.querySelector('form').addEventListener('submit', event => {
+        overlay.querySelector('form').addEventListener('submit', async event => {
             event.preventDefault();
-            const {name, taskStatus, businessProjectId} = Object.fromEntries(new FormData(event.currentTarget));
-            const error = overlay.querySelector('[role=alert]');
-            if (!name.trim()) { error.textContent = '请输入任务名称'; return; }
-            if (!this.updateTask(app, id, {name: name.trim(), taskStatus, businessProjectId: businessProjectId || null})) {
-                error.textContent = '任务保存失败，请检查数据目录';
+            if (saving) return;
+            const data = new FormData(event.currentTarget);
+            const {name, company, workload, account, industry, templateWidth, taskStatus, businessProjectId} = Object.fromEntries(data);
+            if (!name.trim()) { error.textContent = '请输入模板名称'; return; }
+            const submit = event.currentTarget.querySelector('[type=submit]');
+            saving = submit.disabled = true;
+            try {
+                const deliveryData = await delivery.save();
+                if (!this.updateTask(app, id, {
+                    name: name.trim(), company: company.trim(), workload: workload.trim(),
+                    account: account.trim(), industry: industry.trim(),
+                    templateWidth: templateWidth === String(width) && task.templateWidth == null ? null : templateWidth,
+                    platforms: data.getAll('platform'),
+                    taskStatus, businessProjectId: businessProjectId || null,
+                    ...deliveryData
+                })) throw new Error('任务保存失败，请检查数据目录');
+                await this.removeReplacedDeliveryImages(app, task, deliveryData, manager.storageKey);
+            } catch (failure) {
+                error.textContent = failure.message;
                 return;
+            } finally {
+                saving = submit.disabled = false;
             }
             close();
-            app.router.reload();
+            onSave(manager.loadProject(id));
         });
         document.body.append(overlay);
-        document.addEventListener('keydown', onKey);
         overlay.querySelector('[name=name]').focus();
     },
     detailView(app, id) {
@@ -374,7 +628,11 @@ const BusinessProjects = {
             ['计划结项', 'endDate', this.date(project.endDate)],
             ['实际结项', 'completedAt', project.completedAt ? this.date(project.completedAt) : '未结项'],
         ].map(([label, key, value]) => `<div><dt>${label}</dt><dd data-project-timeline="${key}">${value}</dd></div>`).join('');
-        const taskRows = tasks.map(task => `<a class="workspace-task-row" href="#annotation?id=${encodeURIComponent(task.id)}"><span>${this.escape(task.name)}</span><small>${this.taskStages[this.taskStage(task)]}</small></a>`).join('');
+        const taskRows = tasks.map(task => {
+            const content = `<span>${this.escape(task.name)}</span><small>${this.taskStages[this.taskStage(task)]}</small>`;
+            return task.annotationRemoved ? `<div class="workspace-task-row">${content}</div>`
+                : `<a class="workspace-task-row" href="#annotation?id=${encodeURIComponent(task.id)}">${content}</a>`;
+        }).join('');
         const content = `
             <div class="workspace-project-detail" data-project-id="${this.escape(id)}">
                 <section class="workspace-surface workspace-detail-panel">
@@ -392,7 +650,7 @@ const BusinessProjects = {
             </section>`;
         return this.shell(
             `${this.escape(this.projectName(project))}`,
-            `<div class="flex gap-2"><a href="#business-projects" class="workspace-secondary">项目列表</a><a href="#business-board?project=${encodeURIComponent(id)}" class="workspace-secondary">查看看板</a></div>`,
+            `<div class="flex gap-2"><a href="#business-projects" class="workspace-secondary">项目列表</a><a href="#business-board?tab=projects&project=${encodeURIComponent(id)}" class="workspace-secondary">查看看板</a></div>`,
             `<div class="space-y-4">${content}</div>`
         );
     },
@@ -400,6 +658,11 @@ const BusinessProjects = {
         const root = document.getElementById('business-root');
         if (!root) return;
         root.addEventListener('click', event => {
+            const vaultButton = event.target.closest('[data-project-vault-account]');
+            if (vaultButton) {
+                ResourceHub.pickVaultAccount(vaultButton.parentElement.querySelector('textarea'), vaultButton, null, true);
+                return;
+            }
             const button = event.target.closest('[data-business-action]');
             if (!button) return;
             const action = button.dataset.businessAction;
@@ -635,12 +898,12 @@ const BusinessProjects = {
         document.addEventListener('keydown', onKey);
         overlay.querySelector('[data-create-kind="project"]')?.focus();
     },
-    showLinkTaskDialog(app, businessProjectId) {
+    showLinkTaskDialog(app, businessProjectId, onSaved = () => app.router.reload()) {
         const manager = app.projectManager;
         const available = manager?.listProjects().filter(task =>
             !task.businessProjectId || task.businessProjectId === businessProjectId) || [];
         const overlay = document.createElement('div');
-        overlay.className = 'workspace-overlay';
+        overlay.className = 'workspace-overlay workspace-link-overlay';
         overlay.innerHTML = `<div role="dialog" aria-modal="true" aria-labelledby="link-task-title" class="workspace-dialog">
             <header><h2 id="link-task-title">管理关联任务</h2><button type="button" data-close aria-label="关闭">×</button></header>
             <form><div class="workspace-dialog-body">
@@ -648,7 +911,8 @@ const BusinessProjects = {
                 <div class="workspace-task-choices">${available.length ? available.map(task => `<label class="workspace-task-choice">
                     <input type="checkbox" name="taskId" value="${this.escape(task.id)}" ${task.businessProjectId ? 'checked' : ''}>
                     <span>${this.escape(task.name)}</span><small>${task.mode === 'deep' ? '深绘' : 'PIM'}</small>
-                </label>`).join('') : '<p class="workspace-empty">没有可关联的制版任务。</p>'}</div>
+                </label>`).join('') : ''}
+                <p class="workspace-link-empty" data-task-empty ${available.length ? 'hidden' : ''}>${available.length ? '没有匹配的制版任务' : '暂无制版任务'}</p></div>
                 <p data-link-error role="alert" class="hidden text-sm text-red-500"></p>
             </div><footer><span data-task-count></span><button type="button" class="workspace-secondary" data-close>取消</button><button class="workspace-action" type="submit">保存关联</button></footer></form>
         </div>`;
@@ -669,9 +933,12 @@ const BusinessProjects = {
         });
         search.addEventListener('input', () => {
             const query = search.value.trim().toLowerCase();
+            let hasMatch = false;
             form.querySelectorAll('.workspace-task-choice').forEach(row => {
                 row.hidden = !row.textContent.toLowerCase().includes(query);
+                hasMatch ||= !row.hidden;
             });
+            form.querySelector('[data-task-empty]').hidden = hasMatch;
         });
         form.addEventListener('change', count);
         form.addEventListener('submit', event => {
@@ -684,7 +951,7 @@ const BusinessProjects = {
             }
             close();
             app.loadProjectList?.();
-            app.router.reload();
+            onSaved();
         });
         document.body.appendChild(overlay);
         document.addEventListener('keydown', onKey);
@@ -702,6 +969,7 @@ const BusinessProjects = {
             <div class="workspace-tag-editor">
                 <input id="business-${name}" data-tag-input type="text" placeholder="输入${label}后按回车">
                 <button type="button" data-tag-add>添加</button>
+                ${name === 'accounts' ? '<button type="button" data-tag-vault aria-label="从密码本选择账号" title="从密码本选择账号"><span class="material-symbols-outlined">menu_book</span></button>' : ''}
             </div>
             <div data-tag-list class="flex flex-wrap gap-2"></div>
             <input type="hidden" name="${name}" value="${this.escape(values.join('\n'))}">
@@ -715,10 +983,18 @@ const BusinessProjects = {
             <label><span>项目进度</span><select name="progress">${labels.progress.map(label => `<option value="${this.escape(label)}" ${label === (existing?.progress || '待启动') ? 'selected' : ''}>${this.escape(label)}</option>`).join('')}</select></label>
             ${field('项目启动时间', 'startDate', 'date', existing?.startDate, true)}
             ${field('计划结项时间', 'endDate', 'date', existing?.endDate)}
-        </div><p id="business-form-error" role="alert" class="hidden workspace-form-error"></p>`;
+        </div>${existing ? this.deliveryField() : ''}${existing ? `<div class="workspace-form-task-links"><button type="button" data-edit-task-links>管理关联任务</button><span data-linked-task-count></span></div>` : ''}<p id="business-form-error" role="alert" class="hidden workspace-form-error"></p>`;
         const actions = `<button type="button" data-close>取消</button><button type="submit">${existing ? '保存修改' : '创建项目'}</button>`;
         overlay.innerHTML = WorkspaceForm.dialog('business-form-title', existing ? '编辑项目' : '新建项目', fields, actions, 'business-form');
         WorkspaceForm.enhance(overlay);
+        const linkButton = overlay.querySelector('[data-edit-task-links]');
+        if (linkButton) {
+            const updateCount = () => {
+                overlay.querySelector('[data-linked-task-count]').textContent = `已关联 ${this.tasks(app, existing.id).length} 项`;
+            };
+            updateCount();
+            linkButton.onclick = () => this.showLinkTaskDialog(app, existing.id, updateCount);
+        }
         overlay.querySelectorAll('[data-tag-group]').forEach(group => {
             const name = group.dataset.tagGroup;
             const hidden = group.querySelector(`[name="${name}"]`);
@@ -751,6 +1027,11 @@ const BusinessProjects = {
                 input.focus();
             };
             group.querySelector('[data-tag-add]').addEventListener('click', add);
+            const vaultButton = group.querySelector('[data-tag-vault]');
+            if (vaultButton) {
+                vaultButton.onclick = () => ResourceHub.pickVaultAccount(input, vaultButton);
+                input.addEventListener('change', () => { if (input.value.trim()) add(); });
+            }
             input.addEventListener('keydown', event => {
                 if (event.key !== 'Enter') return;
                 event.preventDefault();
@@ -765,11 +1046,20 @@ const BusinessProjects = {
             group.commitPending = () => { if (input.value.trim()) add(); };
             render();
         });
-        const close = () => { overlay.remove(); document.removeEventListener('keydown', onKey); };
-        const onKey = event => { if (event.key === 'Escape') close(); };
+        let saving = false;
+        const delivery = existing ? this.bindDeliveryField(overlay, app.projectManager, existing, overlay.querySelector('#business-form-error'), () => saving) : null;
+        const close = () => {
+            if (saving) return;
+            delivery?.close();
+            overlay.querySelector('[data-tag-vault]')?.closeVaultPicker?.();
+            overlay.remove();
+            document.removeEventListener('keydown', onKey);
+        };
+        const onKey = event => { if (event.key === 'Escape' && !document.getElementById('link-task-title') && !delivery?.isPreviewOpen()) close(); };
         overlay.addEventListener('click', event => { if (event.target === overlay || event.target.closest('[data-close]')) close(); });
-        overlay.querySelector('form').addEventListener('submit', event => {
+        overlay.querySelector('form').addEventListener('submit', async event => {
             event.preventDefault();
+            if (saving) return;
             overlay.querySelectorAll('[data-tag-group]').forEach(group => group.commitPending());
             const data = new FormData(event.currentTarget);
             const error = overlay.querySelector('#business-form-error');
@@ -787,11 +1077,25 @@ const BusinessProjects = {
             }
             const now = new Date().toISOString();
             const project = { ...existing, id: existing?.id || `business_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`, company: String(data.get('company')).trim(), system: String(data.get('system')).trim(), nature: String(data.get('nature')).trim(), startDate, endDate, progress, createdAt: existing?.createdAt || now, updatedAt: now, completedAt: progress === '已结项' ? (existing?.completedAt || now) : null };
+            if (delivery) {
+                const submit = event.currentTarget.querySelector('[type=submit]');
+                saving = submit.disabled = true;
+                try {
+                    Object.assign(project, await delivery.save());
+                } catch (failure) {
+                    error.textContent = failure.message;
+                    error.classList.remove('hidden');
+                    return;
+                } finally {
+                    saving = submit.disabled = false;
+                }
+            }
             this.setCollections(project, brands, accounts);
             const projects = this.projects();
             const index = projects.findIndex(p => p.id === project.id);
             if (index >= 0) projects[index] = project; else projects.push(project);
             if (!this.save(projects)) { error.textContent = '项目保存失败，请检查浏览器存储空间'; error.classList.remove('hidden'); return; }
+            await this.removeReplacedDeliveryImages(app, existing, project, this.storageKey);
             if (project.nature && !labels.nature.includes(project.nature)) labels.nature.push(project.nature);
             this.saveLabels(labels);
             close();

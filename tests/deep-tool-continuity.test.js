@@ -114,3 +114,44 @@ test('manual and automatic saves create distinct history versions', async () => 
         ['project_test', '示例', 'manual'],
     ]);
 });
+
+test('deleting canvas objects consumes navigation keys even after selection is cleared', () => {
+    for (const type of ['rect', 'text', 'image']) {
+        const manager = managerFor('select');
+        manager.contextMenu = {hidden: true};
+        manager.objects = [{id: 'selected', type}, {id: 'other', type: 'rect'}];
+        manager.selectedId = 'selected';
+        for (const key of ['Backspace', 'Delete']) {
+            let prevented = false;
+            let stopped = false;
+            manager.keyDown({
+                key, target: {matches: () => false},
+                preventDefault() { prevented = true; },
+                stopPropagation() { stopped = true; }
+            });
+            assert.equal(prevented, true);
+            assert.equal(stopped, true);
+            assert.deepEqual(Array.from(manager.objects, object => object.id), ['other']);
+        }
+    }
+});
+
+test('text editing survives a property click without a WebKit focus target', () => {
+    const manager = managerFor('text');
+    const control = {};
+    manager.objectProperties = {contains: target => target === control};
+    manager.pointerInProperties = true;
+    assert.equal(manager.isPropertyFocus(null), true);
+    assert.equal(manager.isPropertyFocus(control), true);
+    assert.equal(manager.isPropertyFocus({}), false);
+    manager.pointerInProperties = false;
+    assert.equal(manager.isPropertyFocus(null), false);
+
+    const object = {id: 'text', type: 'text', color: '#287db4'};
+    manager.objects = [object];
+    manager.selectedId = object.id;
+    manager.editing = object;
+    manager.editor = {focus() {}};
+    manager.applyColor('#ff0000');
+    assert.equal(object.color, '#ff0000');
+});

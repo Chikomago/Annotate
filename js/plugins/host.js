@@ -63,7 +63,6 @@ const PluginHub = (() => {
         const host = document.createElement('div');
         host.className = 'plugin-host';
         host.hidden = true;
-        const back = document.getElementById('window-plugin-back');
         pageContainer.after(host);
         router.registerRoutes({
             plugins: params => activePlugin('plugins', params) ? '' : catalog(params.plugin),
@@ -76,7 +75,6 @@ const PluginHub = (() => {
             current = plugin && instances.get(plugin.id);
             for (const entry of instances.values()) entry.panel.hidden = entry !== current;
             host.hidden = !current;
-            back.hidden = !current;
             pageContainer.hidden = !!current;
         });
         window.addEventListener('anno-native-file-drop', event => current?.instance.onNativeDrop?.(event.detail));

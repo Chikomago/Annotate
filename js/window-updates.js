@@ -79,6 +79,18 @@
         mirror.disabled = active || !restartButton.hidden;
     };
 
+    const showInstalled = () => {
+        progress.hidden = false;
+        progress.value = 1;
+        cancelButton.hidden = true;
+        showVersion('');
+        installButton.hidden = true;
+        checkButton.hidden = true;
+        restartButton.hidden = false;
+        mirror.disabled = true;
+        report('更新已安装，请重启应用。');
+    };
+
     const check = async (manual = false) => {
         const day = today();
         if (busy || !restartButton.hidden || (!manual && (document.hidden || checkedDay === day || Date.now() - lastAttempt < retryInterval))) return;
@@ -132,7 +144,9 @@
             try {
                 const result = await request('progress');
                 if (!polling) return;
-                if (result.installing) {
+                if (result.installed) {
+                    showInstalled();
+                } else if (result.installing) {
                     cancelButton.hidden = true;
                     progress.value = 1;
                     report('正在安装更新…');
@@ -154,12 +168,7 @@
                 report('');
                 return;
             }
-            progress.value = 1;
-            showVersion('');
-            installButton.hidden = true;
-            checkButton.hidden = true;
-            restartButton.hidden = false;
-            report('更新已安装，请重启应用。');
+            showInstalled();
         } catch (error) {
             installButton.hidden = true;
             progress.hidden = true;
@@ -176,6 +185,9 @@
         if (about.open) return;
         if (rememberedVersion && !status.textContent) report(`发现新版本 ${rememberedVersion}，可检查更新。`);
         about.showModal();
+        void request('progress').then(result => {
+            if (result.installed) showInstalled();
+        }).catch(() => {});
     });
     checkButton.addEventListener('click', () => void check(true));
     document.getElementById('window-update-history').addEventListener('click', async () => {

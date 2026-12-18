@@ -164,6 +164,7 @@ class ImageProcessingService:
             else:
                 # 处理普通图像
                 try:
+                    source_width, _ = self.get_image_dimensions(file_content)
                     image_data = self._process_standard_image(file_content)
                     output_format = 'PNG'
                 except Exception as e:
@@ -205,6 +206,8 @@ class ImageProcessingService:
                 'imageUrl': image_data_url,
                 'originalFormat': original_format,
                 'width': width,
+                'sourceWidth': int.from_bytes(file_content[18:22], 'big')
+                if filename.endswith(('.psd', '.psb')) else source_width,
                 'height': height
             }
             

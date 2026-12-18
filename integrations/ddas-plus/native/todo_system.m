@@ -171,3 +171,68 @@ void anno_show_sticky_window(void *handle) {
     [window orderFrontRegardless];
     [window makeKeyAndOrderFront:nil];
 }
+
+#import <LocalAuthentication/LocalAuthentication.h>
+#import <Security/Security.h>
+#import <string.h>
+
+extern void *anno_vault_enclave_secret(const char *path, bool create, const void *context);
+
+char *anno_vault_touch_id(const char *public_key, const char *key_path, bool create) {
+    @autoreleasepool {
+        LAContext *context = [[LAContext alloc] init];
+        if (![context canEvaluatePolicy:LAPolicyDeviceOwnerAuthenticationWithBiometrics error:nil]) {
+            return strdup("error:此 Mac 尚未设置 Touch ID");
+        }
+        NSData *publicData = [[NSData alloc] initWithBase64EncodedString:@(public_key) options:0];
+        if (!publicData) return strdup("error:密码本密钥请求无效");
+        NSDictionary *attributes = @{
+            (__bridge id)kSecAttrKeyType: (__bridge id)kSecAttrKeyTypeRSA,
+            (__bridge id)kSecAttrKeyClass: (__bridge id)kSecAttrKeyClassPublic
+        };
+        SecKeyRef transport = SecKeyCreateWithData((__bridge CFDataRef)publicData, (__bridge CFDictionaryRef)attributes, NULL);
+        if (!transport) return strdup("error:无法读取密码本传输密钥");
+
+        NSDictionary *identity = @{
+            (__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
+            (__bridge id)kSecAttrService: @"com.meiyu.anno.password-vault",
+            (__bridge id)kSecAttrAccount: @"device-key-v1",
+            (__bridge id)kSecUseDataProtectionKeychain: @YES
+        };
+        NSMutableDictionary *query = [identity mutableCopy];
+        query[(__bridge id)kSecReturnData] = @YES;
+        query[(__bridge id)kSecUseAuthenticationContext] = context;
+        context.localizedReason = @"解锁 Anno 密码本";
+        CFTypeRef result = NULL;
+        OSStatus status = SecItemCopyMatching((__bridge CFDictionaryRef)query, &result);
+        NSData *secret = CFBridgingRelease(result);
+        if (status == errSecItemNotFound || status == errSecMissingEntitlement) {
+            secret = CFBridgingRelease(anno_vault_enclave_secret(key_path, create, (__bridge const void *)context));
+            if (secret.length == 32) status = errSecSuccess;
+        }
+        if (status != errSecSuccess || secret.length != 32) {
+            CFRelease(transport);
+            if (status == errSecUserCanceled || status == errSecAuthFailed) return strdup("error:Touch ID 验证未完成");
+            return strdup("error:无法使用 Touch ID 解锁，请检查系统中的 Touch ID 设置后再试");
+        }
+        CFDataRef encrypted = SecKeyCreateEncryptedData(transport, kSecKeyAlgorithmRSAEncryptionOAEPSHA256,
+                                                        (__bridge CFDataRef)secret, NULL);
+        CFRelease(transport);
+        if (!encrypted) return strdup("error:无法保护密码本传输密钥");
+        NSData *wrapped = CFBridgingRelease(encrypted);
+        return strdup([[wrapped base64EncodedStringWithOptions:0] UTF8String]);
+    }
+}
+
+bool anno_vault_forget_device_key(void) {
+    @autoreleasepool {
+        NSDictionary *query = @{
+            (__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
+            (__bridge id)kSecAttrService: @"com.meiyu.anno.password-vault",
+            (__bridge id)kSecAttrAccount: @"device-key-v1",
+            (__bridge id)kSecUseDataProtectionKeychain: @YES
+        };
+        OSStatus status = SecItemDelete((__bridge CFDictionaryRef)query);
+        return status == errSecSuccess || status == errSecItemNotFound || status == errSecMissingEntitlement;
+    }
+}

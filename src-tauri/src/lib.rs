@@ -5,6 +5,7 @@ mod server;
 mod menu_bar;
 mod updates;
 mod sticky;
+mod password_vault;
 
 const PORT: u16 = 45387;
 
@@ -31,7 +32,23 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(updates::PendingUpdate::default())
         .manage(AppState::new(port))
-        .invoke_handler(tauri::generate_handler![autostart_enabled, set_autostart, sticky::anno_sticky])
+        .invoke_handler(tauri::generate_handler![autostart_enabled, set_autostart, sticky::anno_sticky, password_vault::anno_vault_touch_id, password_vault::anno_vault_forget_device_key])
+        .on_page_load(|webview, payload| {
+            if webview.label() != "main" || payload.url().host_str() == Some("127.0.0.1") {
+                return;
+            }
+            if let Ok(directory) = webview.app_handle().path().data_dir() {
+                let path = directory.join("Annotate").join("appearance.txt");
+                if let Ok(mode) = std::fs::read_to_string(path) {
+                    let script = match mode.as_str() {
+                        "light" => "document.documentElement.dataset.theme = 'light'",
+                        "dark" => "document.documentElement.dataset.theme = 'dark'",
+                        _ => return,
+                    };
+                    let _ = webview.eval(script);
+                }
+            }
+        })
         .setup(move |app| {
             let handle = app.handle().clone();
             if let Ok(log_dir) = app.path().app_log_dir() {

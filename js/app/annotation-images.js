@@ -70,14 +70,33 @@ const AppAnnotationImages = {
         // 设置上传成功回调
         this.imageUploader.onImageUpload(async (result) => {
             currentFile = null;
-            const uploadedProjectId = result.projectId || this.currentProjectId;
-            const uploadedImageData = result.imageData || result.imageUrl;
-            if (uploadedProjectId && uploadedImageData) {
-                this.imageCache.set(uploadedProjectId, {
-                    imageData: uploadedImageData,
-                    width: result.width,
-                    height: result.height
-                });
+            const uploadedProjectId = result.projectId;
+            const uploadedImageData = result.imageStored
+                ? `/api/projects/${encodeURIComponent(uploadedProjectId)}/image`
+                : result.imageData || result.imageUrl;
+            const project = uploadedProjectId && this.projectManager?.loadProject(uploadedProjectId);
+            if (!project || !uploadedImageData) return;
+            Object.assign(project, {
+                imageData: uploadedImageData,
+                imageWidth: result.width,
+                sourceImageWidth: result.sourceWidth || result.width,
+                imageHeight: result.height,
+                originalFormat: result.originalFormat,
+                imageOnServer: result.imageStored === true
+            });
+            if (!await this.projectManager.saveProjectWithImage(project)) {
+                this.showUploadNotification('error', '图像已导入，但保存失败，请检查数据目录');
+                return;
+            }
+            this.imageCache.set(uploadedProjectId, {
+                imageData: uploadedImageData,
+                width: result.width,
+                height: result.height
+            });
+            if (this.currentProjectId !== uploadedProjectId) return;
+            if (!annotationImage?.isConnected) {
+                await this.loadSavedImage();
+                return;
             }
 
             // 隐藏进度条和错误提示
@@ -104,7 +123,7 @@ const AppAnnotationImages = {
                     annotationImage.classList.add('opacity-100');
 
                     // 初始化画布管理器的图像包装器
-                    if (this.canvasManager) {
+                    if (annotationImage.isConnected && this.currentProjectId === uploadedProjectId && this.canvasManager) {
                         const imageWrapper = document.getElementById('image-wrapper');
                         if (imageWrapper) {
                             this.canvasManager.setImageWrapper(imageWrapper);
@@ -120,33 +139,23 @@ const AppAnnotationImages = {
                     this.showUploadNotification('error', '无法显示图像，请重新打开任务后再试');
                 };
                 annotationImage.src = this._annotationPreviewSource(
-                    uploadedImageData, result.width, result.height, uploadedProjectId, result.imageStored
+                    uploadedImageData, uploadedProjectId, result.imageStored
                 );
 
-                // 保存图像数据到当前项目
-                if (uploadedProjectId && this.projectManager) {
-                    const project = this.projectManager.loadProject(uploadedProjectId);
-                    if (project) {
-                        project.imageData = uploadedImageData;
-                        project.imageWidth = result.width;
-                        project.imageHeight = result.height;
-                        project.originalFormat = result.originalFormat;
-                        project.imageOnServer = result.imageStored === true;
-                        const saved = await this.projectManager.saveProjectWithImage(project);
-                        if (!saved) {
-                            this.showUploadNotification('error', '图像已导入，但本地保存失败。请勿关闭页面，检查浏览器存储空间后重试。');
-                            return;
-                        }
-                    }
-                }
+
             }
 
             // 显示成功通知
             this.showUploadNotification('success', '图像上传成功');
         });
 
-        // 设置进度回调
-        this.imageUploader.onProgress((percent, loaded, total) => {
+        const uploadProjectId = this.currentProjectId;
+        const renderProgress = progress => {
+            if (!progress) {
+                progressContainer?.classList.add('hidden');
+                return;
+            }
+            const {percent, loaded, total} = progress;
 
             // 隐藏错误提示
             hideError();
@@ -165,12 +174,18 @@ const AppAnnotationImages = {
                 progressText.textContent = percent + '%';
             }
             if (statusText) {
-                statusText.textContent = '上传中...';
+                statusText.textContent = percent === 100 ? '正在处理图片…' : '上传中…';
             }
             if (sizeText && loaded && total) {
                 sizeText.textContent = `${formatFileSize(loaded)} / ${formatFileSize(total)}`;
             }
-        });
+        };
+        this.imageUploadProgressListener?.abort();
+        this.imageUploadProgressListener = new AbortController();
+        document.addEventListener('anno-image-upload-progress', ({detail}) => {
+            if (detail.projectId === uploadProjectId && progressContainer?.isConnected) renderProgress(detail.progress);
+        }, {signal: this.imageUploadProgressListener.signal});
+        renderProgress(ImageUploader.activeProjects.get(uploadProjectId));
 
         // 设置重试回调
         this.imageUploader.onRetry((retryCount, maxRetries, errorMessage) => {
@@ -327,7 +342,10 @@ const AppAnnotationImages = {
         }
 
         // 使用异步方法加载项目（包含图像数据）
-        const project = await this.projectManager.loadProjectWithImage(intendedProjectId);
+        const stored = this.projectManager.loadProject(intendedProjectId);
+        const project = stored?.imageOnServer
+            ? {...stored, imageData: `/api/projects/${encodeURIComponent(intendedProjectId)}/image`}
+            : await this.projectManager.loadProjectWithImage(intendedProjectId);
 
         // === await 恢复后：检查用户是否已切换到其他项目 ===
         // 若已切换，丢弃本次加载结果，避免把旧项目的数据串进新项目的 CanvasManager。
@@ -358,10 +376,8 @@ const AppAnnotationImages = {
      * 显示图像
      * @private
      */
-    _annotationPreviewSource(imageData, width, height, projectId, stored) {
-        return stored && projectId && Math.max(width || 0, height || 0) > 8192
-            ? `/api/projects/${encodeURIComponent(projectId)}/image?preview=1`
-            : imageData;
+    _annotationPreviewSource(imageData, projectId, stored) {
+        return stored && projectId ? `/api/projects/${encodeURIComponent(projectId)}/image` : imageData;
     },
 
     _displayImage(imageData, imageWidth, imageHeight, project = null) {
@@ -514,7 +530,7 @@ const AppAnnotationImages = {
                 this.showUploadNotification('error', '无法显示图像，请重新打开任务后再试');
             };
             annotationImage.src = this._annotationPreviewSource(
-                imageData, imageWidth, imageHeight, capturedProjectId, project?.imageOnServer
+                imageData, capturedProjectId, project?.imageOnServer
             );
         } else {
             this.isLoadingProject = false;

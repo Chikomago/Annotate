@@ -132,7 +132,22 @@ def create_app(parent_pid=None):
     app = Flask(__name__, static_folder=None)
     
     # 启用CORS支持
-    CORS(app, resources={r"/api/(?!(?:ddas-plus|workspace|script-plugins)(?:/|$)).*": {"origins": "*"}})
+    CORS(app, resources={r"/api/(?!(?:ddas-plus|workspace|script-plugins|runtime/vault-browser)(?:/|$)).*": {"origins": "*"}})
+
+    @app.before_request
+    def isolated_vault_origin():
+        # The desktop workspace uses 127.0.0.1; localhost hosts only the isolated vault.
+        from flask import request, redirect
+        if request.host.lower() != f'localhost:{APP_PORT}':
+            return None
+        if request.path in ('/', '/index.html'):
+            return redirect(f'http://127.0.0.1:{APP_PORT}{request.full_path.rstrip("?")}')
+        allowed = {
+            '/assets/password-vault.html', '/js/password-vault.js', '/css/password-vault.css',
+            '/api/runtime/vault-browser/pending', '/api/runtime/vault-browser/approve', '/api/runtime/vault-browser/unlock-challenge', '/api/health'
+        }
+        if request.path not in allowed:
+            return '', 404
 
     # 父进程监控：如果由 Tauri 启动，在请求前检查父进程是否还活着
     if parent_pid:
@@ -166,13 +181,14 @@ def create_app(parent_pid=None):
     
     # 注册API蓝图
     try:
-        from api import projects, upload, export, file_library, runtime, ddas_plus, workspace, script_plugins, knowledge_documents
+        from api import projects, upload, export, file_library, runtime, ddas_plus, workspace, script_plugins, knowledge_documents, vault_browser
         from api.statistics import statistics_bp
         app.register_blueprint(projects.bp, url_prefix='/api/projects')
         app.register_blueprint(upload.bp, url_prefix='/api/upload')
         app.register_blueprint(export.bp, url_prefix='/api/export')
         app.register_blueprint(file_library.bp, url_prefix='/api/files')
         app.register_blueprint(runtime.bp, url_prefix='/api/runtime')
+        app.register_blueprint(vault_browser.bp, url_prefix='/api/runtime/vault-browser')
         app.register_blueprint(ddas_plus.bp, url_prefix='/api/ddas-plus')
         app.register_blueprint(workspace.bp, url_prefix='/api/workspace')
         app.register_blueprint(script_plugins.bp, url_prefix='/api/script-plugins')
@@ -218,6 +234,8 @@ def create_app(parent_pid=None):
     @app.route('/data/<path:filename>')
     def serve_data(filename):
         """数据文件（如导出的文档）"""
+        if filename.split('/')[0] in ('vault', 'vault-enclave-key-v1'):
+            return '', 404
         return send_from_directory(os.environ.get('ANNOTATE_DATA_DIR') or os.path.join(BASE_PATH, 'data'), filename)
     
     @app.route('/api/health')

@@ -75,6 +75,7 @@ fn handle(mut stream: TcpStream, app: &AppHandle, token: &str, allow_install: bo
                     "downloaded": progress.downloaded,
                     "total": progress.total,
                     "installing": progress.installing,
+                    "installed": crate::updates::update_installed(app),
                 })),
                 Err(error) => (502, serde_json::json!({"error": error})),
             },

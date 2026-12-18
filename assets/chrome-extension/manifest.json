@@ -1,0 +1,63 @@
+{
+  "manifest_version": 3,
+  "name": "Anno 密码本",
+  "version": "1.0.1",
+  "description": "由 Anno 本地授权填充账号和密码。",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA3VkhdyinTpeb1MANEcf7Auv61Nh9KZbb2vTgwhwPk+K2Rol5Rov+b9JzfIoCGbVZf70mX88pHkbmjVTU4gsISQrUeogHJElm9wV86Kng0DiViI9tzBOeIM4MaT+KmrsRuDEEH6H74zAVsbt+2njrDUcA7PGuDrgvCxU/xu0/RYQAtZwf9RrcvmpfMHhn5JX+3C1MMpcCpFeECBEKnp2Fq9iTTzOw4ksEbKMsm7lZFIpLu7aGWcHz3rkxLlXHqD0MjJ6uuAKF1NQV2WmmAki+c4uNhm6SotfRawMStLzpiI6L/ZbV+FH9HVBOg39MfxoHuIsLXLWJ2JMawDD4cgQHCwIDAQAB",
+  "permissions": [
+    "activeTab"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:45387/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "picker.html",
+    "default_icon": {
+      "32": "icon-32.png",
+      "128": "icon-128.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle",
+      "exclude_matches": [
+        "http://127.0.0.1/*",
+        "http://localhost/*"
+      ]
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "picker.html",
+        "icon-32.png"
+      ],
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ]
+    }
+  ],
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+L",
+        "mac": "Command+Shift+L"
+      }
+    }
+  },
+  "icons": {
+    "32": "icon-32.png",
+    "128": "icon-128.png"
+  }
+}

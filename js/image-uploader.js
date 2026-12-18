@@ -7,6 +7,14 @@
  */
 
 class ImageUploader {
+    static activeProjects = new Map();
+
+    publishProgress(projectId, progress) {
+        if (!projectId) return;
+        if (progress) ImageUploader.activeProjects.set(projectId, progress);
+        else ImageUploader.activeProjects.delete(projectId);
+        document.dispatchEvent(new CustomEvent('anno-image-upload-progress', {detail: {projectId, progress}}));
+    }
     /**
      * 支持的图像格式
      */
@@ -169,7 +177,7 @@ class ImageUploader {
      */
     async _processFile(file) {
         // 防止重复上传
-        if (this.isUploading) {
+        if (this.isUploading || ImageUploader.activeProjects.has(this.projectId)) {
             this._triggerError('正在上传中，请稍候...', ImageUploader.ERROR_TYPES.VALIDATION);
             return;
         }
@@ -182,13 +190,14 @@ class ImageUploader {
         }
         
         // 上传到服务器（带重试机制）
+        const projectId = this.projectId;
         this.isUploading = true;
+        this.publishProgress(projectId, {percent: 0});
         try {
-            const projectId = this.projectId;
             const result = await this.uploadWithRetry(file, projectId);
             if (result.success) {
                 result.projectId = projectId;
-                this._triggerUpload(result);
+                await this._triggerUpload(result);
             } else {
                 this._triggerError(result.message || '上传失败', ImageUploader.ERROR_TYPES.SERVER);
             }
@@ -196,6 +205,7 @@ class ImageUploader {
             this._triggerError(error.message || '网络错误，请重试', error.type || ImageUploader.ERROR_TYPES.UNKNOWN);
         } finally {
             this.isUploading = false;
+            this.publishProgress(projectId, null);
         }
     }
     
@@ -237,6 +247,7 @@ class ImageUploader {
         formData.append('file', file);
         if (projectId) {
             formData.append('projectId', projectId);
+            formData.append('responseMode', 'reference');
         }
         
         return new Promise((resolve, reject) => {
@@ -247,6 +258,7 @@ class ImageUploader {
             xhr.upload.addEventListener('progress', (e) => {
                 if (e.lengthComputable) {
                     const percent = Math.round((e.loaded / e.total) * 100);
+                    this.publishProgress(projectId, {percent, loaded: e.loaded, total: e.total});
                     this._triggerProgress(percent, e.loaded, e.total);
                 }
             });
@@ -413,7 +425,7 @@ class ImageUploader {
      */
     _triggerUpload(result) {
         if (this.onUploadCallback) {
-            this.onUploadCallback(result);
+            return this.onUploadCallback(result);
         }
     }
     

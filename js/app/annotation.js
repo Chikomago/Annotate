@@ -17,6 +17,7 @@ const AppAnnotation = {
                 const projectNameInput = document.getElementById('project-name');
                 if (projectNameInput) {
                     projectNameInput.value = project.name;
+                    document.querySelector('#pim-edit-details [data-task-name]').textContent = project.name;
                 }
             }
         }
@@ -373,61 +374,13 @@ const AppAnnotation = {
      * 初始化项目名称编辑功能
      */
     initProjectNameEdit() {
-        const projectNameInput = document.getElementById('project-name');
-
-        if (projectNameInput) {
-            // 自动调整输入框宽度
-            const adjustInputWidth = () => {
-                // 创建临时span来测量文本宽度
-                const span = document.createElement('span');
-                span.style.cssText = 'position:absolute;visibility:hidden;white-space:pre;font:inherit;';
-                span.textContent = projectNameInput.value || projectNameInput.placeholder || '';
-                document.body.appendChild(span);
-                const width = Math.max(80, Math.min(span.offsetWidth + 24, 400)); // 加上padding，限制最大宽度
-                document.body.removeChild(span);
-                projectNameInput.style.width = width + 'px';
-            };
-
-            // 初始化宽度
-            adjustInputWidth();
-
-            // 输入时调整宽度
-            projectNameInput.addEventListener('input', adjustInputWidth);
-
-            // 输入框失去焦点时保存
-            projectNameInput.addEventListener('blur', () => {
-                this.saveProjectName(projectNameInput.value);
+        const name = document.getElementById('project-name');
+        document.getElementById('pim-edit-details')?.addEventListener('click', () => {
+            BusinessProjects.showTaskForm(this, this.currentProjectId, task => {
+                name.value = task.name;
+                document.querySelector('#pim-edit-details [data-task-name]').textContent = task.name;
             });
-
-            // 按回车键保存
-            projectNameInput.addEventListener('keydown', (e) => {
-                if (e.key === 'Enter') {
-                    e.preventDefault();
-                    projectNameInput.blur();
-                }
-            });
-        }
-
-    },
-
-    /**
-     * 保存项目名称
-     * @param {string} newName - 新名称
-     */
-    saveProjectName(newName) {
-        if (!this.currentProjectId || !this.projectManager || !newName.trim()) return;
-
-        const project = this.projectManager.loadProject(this.currentProjectId);
-        if (project && project.name !== newName.trim()) {
-            project.name = newName.trim();
-            this.projectManager.saveProject(project);
-
-            // 更新侧边栏中的项目名称
-            if (this.sidebar) {
-                this.sidebar.updateProjectName(this.currentProjectId, newName.trim());
-            }
-
-        }
+        });
     },
 
     /**

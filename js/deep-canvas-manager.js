@@ -2,6 +2,7 @@
 class DeepCanvasManager {
     static taskViews = new Map();
     static drafts = new Map();
+    static imports = new Map();
     static fontSizeKey = 'annoDeepFontSize';
 
     constructor(app, project) {
@@ -48,13 +49,23 @@ class DeepCanvasManager {
         this.resizeObserver = new ResizeObserver(() => this.resize());
         this.resizeObserver.observe(this.viewport);
         this.resize();
+        const pendingImport = DeepCanvasManager.imports.get(this.project.id);
+        if (pendingImport) {
+            this.showImportProgress('正在导入图片…');
+            await pendingImport;
+            this.importNotice?.remove();
+            this.importNotice = null;
+            if (this.disposed) return;
+            this.project = this.app.projectManager.loadProject(this.project.id) || this.project;
+        }
         const scene = await this.app.projectManager.loadDeepScene(this.project.id);
         if (this.disposed) return;
         if (!scene && this.project.deepSceneSaved) {
             this.loadFailed = true;
             this.notify('画布读取失败，请先检查本地存储', true);
         }
-        if (scene?.objects) this.objects = scene.objects;
+        if (scene?.objects) this.objects = scene.objects.map(object =>
+            object.originalSrc ? {...object, src: object.originalSrc} : object);
         const draft = DeepCanvasManager.drafts.get(this.project.id);
         if (draft) {
             this.objects = draft;
@@ -89,49 +100,21 @@ class DeepCanvasManager {
         this.colorInput = $('deep-color');
         this.contextMenu = $('deep-context-menu');
         this.nameInput = $('deep-project-name');
+        this.nameInput.value = this.project.name;
+        $('deep-edit-details').querySelector('[data-task-name]').textContent = this.project.name;
         this.exportDialog = $('deep-export-dialog');
         this.minimapSurface = $('deep-minimap-surface');
         this.minimapCanvas = $('deep-minimap-canvas');
         this.minimapCtx = this.minimapCanvas.getContext('2d');
-        this.listen(this.nameInput, 'change', () => {
-            const name = this.nameInput.value.trim() || '新项目';
-            this.nameInput.value = name;
-            this.project.name = name;
-            this.app.projectManager.saveProject(this.project);
-            this.app.loadProjectList();
+        this.listen($('deep-edit-details'), 'click', () => {
+            BusinessProjects.showTaskForm(this.app, this.project.id, task => {
+                this.nameInput.value = task.name;
+                $('deep-edit-details').querySelector('[data-task-name]').textContent = task.name;
+            });
         });
         this.listen($('deep-save'), 'click', () => this.saveNow('manual'));
         this.listen($('deep-history'), 'click', () => this.app.showHistoryModal(this));
-        this.listen($('deep-complete'), 'click', async () => {
-            const name = this.nameInput.value.trim() || '未命名项目';
-            if (this.project.businessProjectId) {
-                const confirmed = await modalDialog.confirm(`完成制版任务“${name}”？完成后仍可在项目详情中查看。`);
-                if (!confirmed) return;
-                if (!await this.saveNow()) {
-                    this.notify('任务内容保存失败，请检查浏览器存储空间', true);
-                    return;
-                }
-                this.project.taskStatus = 'completed';
-                this.project.completedAt = new Date().toISOString();
-                if (!this.app.projectManager.saveProject(this.project)) {
-                    this.notify('任务信息保存失败，请检查浏览器存储空间', true);
-                    return;
-                }
-                this.app.loadProjectList();
-                this.app.router.navigate('business-detail', { id: this.project.businessProjectId });
-                return;
-            }
-            const confirmed = await modalDialog.confirm(`确定要将项目"${name}"标记为完成吗？\n\n完成后项目将被删除，统计数据将保留。`);
-            if (!confirmed) return;
-            this.deleted = true;
-            clearInterval(this.saveTimer);
-            await this.writeQueue;
-            this.app.addStatisticsRecord(this.project.id, name, 'completed');
-            if (this.app.deleteProject(this.project.id)) {
-                this.app.showSaveNotification('success', '项目已完成');
-                this.app.router.navigate('home');
-            }
-        });
+        this.listen($('deep-complete'), 'click', () => this.app.showTaskCompletion(this.project.id));
         this.listen($('deep-delete'), 'click', async () => {
             if (!await modalDialog.confirm('确定要删除此任务吗？此操作不可撤销。')) return;
             this.deleted = true;
@@ -152,7 +135,13 @@ class DeepCanvasManager {
         this.listen(this.exportDialog, 'click', event => { if (event.target === this.exportDialog) this.exportDialog.hidden = true; });
         this.listen($('deep-export-confirm'), 'click', () => this.exportImage());
         this.listen($('deep-import'), 'click', () => { this.pendingImportPoint = null; $('deep-image-input').click(); });
-        this.listen($('deep-empty-import'), 'click', () => { this.pendingImportPoint = null; $('deep-image-input').click(); });
+        this.listen($('deep-empty'), 'click', () => { this.pendingImportPoint = null; $('deep-image-input').click(); });
+        this.listen($('deep-empty'), 'keydown', event => {
+            if (event.key !== 'Enter' && event.key !== ' ') return;
+            event.preventDefault();
+            event.stopPropagation();
+            $('deep-empty').click();
+        });
         this.listen($('deep-image-input'), 'change', async event => {
             const at = this.pendingImportPoint;
             this.pendingImportPoint = null;
@@ -170,6 +159,11 @@ class DeepCanvasManager {
         for (const button of document.querySelectorAll('[data-deep-tool]')) {
             this.listen(button, 'click', () => this.setTool(button.dataset.deepTool));
         }
+        this.listen(this.objectProperties, 'mousedown', event => {
+            // WebKit does not always focus buttons on click. Keep the textarea
+            // focused so its blur handler cannot finish editing before the click.
+            if (this.editing && event.target.closest('button')) event.preventDefault();
+        });
         this.listen(this.colorTrigger, 'click', () => {
             const opening = this.colorPalette.hidden;
             this.colorPalette.hidden = !opening;
@@ -188,7 +182,8 @@ class DeepCanvasManager {
         this.listen(this.colorInput, 'change', event => { this.applyColor(event.target.value, true); this.colorGestureSnapshot = false; });
         this.listen(this.colorInput, 'blur', () => { this.colorGestureSnapshot = false; });
         this.listen(document, 'pointerdown', event => {
-            if (!this.objectProperties.contains(event.target)) this.hideColorPalette();
+            this.pointerInProperties = this.objectProperties.contains(event.target);
+            if (!this.pointerInProperties) this.hideColorPalette();
         });
         this.listen(this.objectProperties, 'keydown', event => {
             if (event.key !== 'Escape' || this.colorPalette.hidden) return;
@@ -283,10 +278,10 @@ class DeepCanvasManager {
             if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); this.finishTextEdit(true); }
         });
         this.listen(this.editor, 'blur', event => {
-            if (!this.objectProperties.contains(event.relatedTarget)) this.finishTextEdit(true);
+            if (!this.isPropertyFocus(event.relatedTarget)) this.finishTextEdit(true);
         });
         this.listen(this.objectProperties, 'focusout', event => {
-            if (this.editing && event.relatedTarget !== this.editor && !this.objectProperties.contains(event.relatedTarget)) this.finishTextEdit(true);
+            if (this.editing && event.relatedTarget !== this.editor && !this.isPropertyFocus(event.relatedTarget)) this.finishTextEdit(true);
         });
         this.listen(this.editor, 'input', () => { this.sizeTextEditor(); this.updateStyleControls(); });
         this.setTool('select');
@@ -327,7 +322,7 @@ class DeepCanvasManager {
     }
 
     notify(message, error = false) {
-        if (error) this.showImportError(message);
+        if (error) this.app.showSaveNotification('error', message);
     }
 
     snapshot() {
@@ -377,9 +372,17 @@ class DeepCanvasManager {
         this.notify('保存中…');
         this.saving = true;
         const write = this.writeQueue.catch(() => false).then(async () => {
-            if (this.deleted) return false;
+            if (this.deleted || (this.disposed && !this.app.projectManager.loadProject(this.project.id))) return false;
             const saved = await this.app.projectManager.saveDeepScene(this.project.id, scene);
             if (!saved) { if (!this.disposed) this.notify('保存失败，请检查存储空间', true); return false; }
+            if (this.deleted || this.project.annotationRemoved) return false;
+            const sourceImage = scene.objects.find(item => item.type === 'image');
+            this.project.sourceImageWidth = sourceImage?.sourceWidth || sourceImage?.w || null;
+            if (this.disposed) {
+                const latest = this.app.projectManager.loadProject(this.project.id);
+                if (!latest) return false;
+                Object.assign(this.project, latest, {sourceImageWidth: this.project.sourceImageWidth});
+            }
             this.project.deepSceneSaved = true;
             this.project.updatedAt = new Date().toISOString();
             if (!this.app.projectManager.saveProject(this.project)) {
@@ -419,7 +422,7 @@ class DeepCanvasManager {
         if (this.disposed || !Array.isArray(scene?.objects)) return false;
         this.finishTextEdit(true);
         this.snapshot();
-        this.objects = scene.objects;
+        this.objects = scene.objects.map(object => object.originalSrc ? {...object, src: object.originalSrc} : object);
         this.selectedId = null;
         this.changed();
         return this.saveNow();
@@ -606,6 +609,10 @@ class DeepCanvasManager {
             ctx.strokeStyle = '#4ca9ee'; ctx.lineWidth = 2;
             ctx.strokeRect(1, vy + 1, map.width - 2, Math.max(1, map.indicatorHeight - 2));
         }
+    }
+
+    isPropertyFocus(target) {
+        return target ? this.objectProperties.contains(target) : Boolean(this.pointerInProperties);
     }
 
     hideColorPalette() {
@@ -835,6 +842,9 @@ class DeepCanvasManager {
         if (command && event.key.toLowerCase() === 'z') { event.preventDefault(); if (event.shiftKey) this.redo(); else this.undo(); return; }
         if (command && event.key.toLowerCase() === 'y') { event.preventDefault(); this.redo(); return; }
         if (event.key === 'Delete' || event.key === 'Backspace') {
+            // Backspace can otherwise navigate WebView history, even on key repeat after deletion.
+            event.preventDefault();
+            event.stopPropagation();
             if (!this.selectedId) return;
             this.snapshot();
             this.objects = this.objects.filter(object => object.id !== this.selectedId);
@@ -931,7 +941,7 @@ class DeepCanvasManager {
     }
 
     handlePaste(event) {
-        if (this.disposed || this.loadFailed || event.target.closest?.('input,textarea,[contenteditable="true"]')) return;
+        if (this.disposed || this.loadFailed || event.target.closest?.('input,textarea,[contenteditable="true"],.workspace-form-overlay')) return;
         const files = [...(event.clipboardData?.items || [])]
             .filter(item => item.kind === 'file')
             .map(item => item.getAsFile())
@@ -946,24 +956,41 @@ class DeepCanvasManager {
         if (extension === 'psd' || extension === 'psb') {
             const form = new FormData();
             form.append('file', file);
-            form.append('projectId', this.project.id);
+            const assetId = `${this.project.id}_${this.newId()}`;
+            form.append('projectId', assetId);
+            form.append('responseMode', 'reference');
             let response;
             try { response = await fetch('/api/upload/image', { method: 'POST', body: form }); }
             catch (_) { throw new Error('PSD/PSB 导入需要运行图像处理后端'); }
             const result = await response.json();
-            if (!response.ok || !result.success || !result.imageData) throw new Error(result.message || 'PSD/PSB 转换失败');
-            return result.imageData;
+            if (!response.ok || !result.success || (!result.imageStored && !result.imageData)) throw new Error(result.message || 'PSD/PSB 转换失败');
+            if (!result.imageStored || result.imageData) {
+                return {src: result.imageData, sourceWidth: result.sourceWidth || result.width};
+            }
+            const originalSrc = `/api/projects/${encodeURIComponent(assetId)}/image`;
+            return {src: originalSrc, originalSrc, width: result.width, height: result.height, sourceWidth: result.sourceWidth || result.width};
         }
         return new Promise((resolve, reject) => {
             const reader = new FileReader();
-            reader.onload = () => resolve(reader.result);
+            reader.onload = () => resolve({src: reader.result});
             reader.onerror = () => reject(new Error('无法读取图像文件'));
             reader.readAsDataURL(file);
         });
     }
 
     async importFiles(files, at) {
-        if (this.disposed || this.loadFailed) return;
+        if (this.disposed || this.loadFailed || !this.viewReady || DeepCanvasManager.imports.has(this.project.id)) return;
+        const id = this.project.id;
+        const operation = this.importIntoScene(files, at);
+        DeepCanvasManager.imports.set(id, operation);
+        try {
+            await operation;
+        } finally {
+            DeepCanvasManager.imports.delete(id);
+        }
+    }
+
+    async importIntoScene(files, at) {
         const supportedExtensions = new Set(['psd', 'psb', 'webp', 'png', 'jpg', 'jpeg', 'gif']);
         const supportedTypes = new Set(['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/gif']);
         const images = files.filter(file => supportedExtensions.has(file.name.toLowerCase().match(/\.([^.]+)$/)?.[1]) || supportedTypes.has(file.type));
@@ -974,17 +1001,17 @@ class DeepCanvasManager {
         let lastImage = null;
         const errors = [];
         for (const file of images) {
-            if (this.disposed) break;
+            if (this.deleted || !this.app.projectManager.loadProject(this.project.id)) break;
             try {
-                this.showImportProgress(`正在导入 ${file.name}…`);
-                const src = await this.readImageSource(file);
-                this.showImportProgress(`正在显示 ${file.name}…`);
+                if (!this.disposed) this.showImportProgress(`正在导入 ${file.name}…`);
+                const {src, originalSrc, width, height, sourceWidth} = await this.readImageSource(file);
+                if (!this.disposed) this.showImportProgress(`正在显示 ${file.name}…`);
                 const image = await new Promise((resolve, reject) => {
                     const element = new Image(); element.onload = () => resolve(element); element.onerror = () => reject(new Error('浏览器无法解码转换后的图像')); element.src = src;
                 });
-                if (this.disposed) break;
-                const w = image.naturalWidth, h = image.naturalHeight;
-                const object = { id: this.newId(), type: 'image', src, x: center.x - w / 2 + added * 30, y: center.y - h / 2 + added * 30, w, h };
+                if (this.deleted || !this.app.projectManager.loadProject(this.project.id)) break;
+                const w = width || image.naturalWidth, h = height || image.naturalHeight;
+                const object = { id: this.newId(), type: 'image', src, originalSrc, sourceWidth: sourceWidth || w, x: center.x - w / 2 + added * 30, y: center.y - h / 2 + added * 30, w, h };
                 this.images.set(src, image);
                 this.objects.push(object);
                 this.selectedId = object.id;
@@ -992,11 +1019,28 @@ class DeepCanvasManager {
                 added++;
             } catch (error) { errors.push(`${file.name}: ${error.message || '无法导入'}`); }
         }
-        if (added) { this.changed(); this.locateImage(lastImage); }
-        else this.undoStack.pop();
+        if (added && !this.deleted) {
+            if (this.disposed) {
+                const latest = this.app.projectManager.loadProject(this.project.id);
+                if (latest) {
+                    this.project = latest;
+                    if (await this.saveNow()) DeepCanvasManager.drafts.delete(this.project.id);
+                    else if (this.app.projectManager.loadProject(this.project.id)) {
+                        DeepCanvasManager.drafts.set(this.project.id, this.objects);
+                        this.app.showSaveNotification('error', '图片已导入，但保存失败，请返回任务重试');
+                    }
+                }
+            } else {
+                this.changed();
+                this.locateImage(lastImage);
+            }
+        } else this.undoStack.pop();
         this.importNotice?.remove();
         this.importNotice = null;
-        if (errors.length) this.showImportError(errors.join('；'));
+        if (errors.length) {
+            if (this.disposed) this.app.showSaveNotification('error', errors.join('；'));
+            else this.showImportError(errors.join('；'));
+        }
     }
 
     getImage(src) {
@@ -1208,8 +1252,10 @@ class DeepCanvasManager {
         const button = document.getElementById('deep-export-confirm');
         button.disabled = true;
         button.textContent = '导出中…';
+        this.app.showExportNotification('loading', '正在导出…');
         try {
-            await Promise.all(this.objects.filter(object => object.type === 'image').map(object => new Promise((resolve, reject) => {
+            const exportObjects = this.objects.map(object => object.originalSrc ? {...object, src: object.originalSrc} : object);
+            await Promise.all(exportObjects.filter(object => object.type === 'image').map(object => new Promise((resolve, reject) => {
                 const image = this.getImage(object.src);
                 if (image.complete) return image.naturalWidth ? resolve() : reject(new Error('图片损坏'));
                 image.addEventListener('load', resolve, { once: true }); image.addEventListener('error', reject, { once: true });
@@ -1222,18 +1268,25 @@ class DeepCanvasManager {
             ctx.translate(100, 100);
             ctx.scale(scale, scale);
             ctx.translate(-box.left, -box.top);
-            this.drawObjects(ctx, this.objects);
+            this.drawObjects(ctx, exportObjects);
             const mime = format === 'jpg' ? 'image/jpeg' : 'image/png';
             const blob = await new Promise(resolve => output.toBlob(resolve, mime, .92));
             if (!blob) throw new Error('图像生成失败，请降低缩放倍率');
+            const filename = `${this.project.name || '深绘画布'}.${format}`;
+            if (globalThis.window?.__TAURI_INTERNALS__) {
+                const id = await tauriBridge.saveDesktopExport(blob, filename);
+                this.exportDialog.hidden = true;
+                this.app.showExportNotification('success', '已导出图像', id);
+                return;
+            }
             const url = URL.createObjectURL(blob);
             const link = document.createElement('a');
             link.href = url; link.download = `${this.project.name || '深绘画布'}.${format}`;
             document.body.appendChild(link); link.click(); link.remove();
             setTimeout(() => URL.revokeObjectURL(url), 60000);
             this.exportDialog.hidden = true;
-            this.notify('导出完成');
-        } catch (error) { this.notify('导出失败：' + error.message, true); }
+            this.app.showExportNotification('success', '已导出图像');
+        } catch (error) { this.app.showExportNotification('error', '导出失败，' + error.message); }
         finally { button.disabled = false; button.textContent = '导出'; }
     }
 }

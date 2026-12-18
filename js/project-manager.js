@@ -110,6 +110,10 @@ class ProjectManager {
         });
     }
 
+    async deleteRichImage(id) {
+        return /^rich_[a-zA-Z0-9_-]+$/.test(id) && this._deleteImageFromIndexedDB(id, 'rich-images');
+    }
+
     async loadRichImage(id) {
         const stored = await this._workspaceAsset('rich-images', id);
         if (stored?.ok) return stored.blob();
@@ -245,22 +249,22 @@ class ProjectManager {
      * @returns {Promise<boolean>}
      * @private
      */
-    async _deleteImageFromIndexedDB(projectId) {
-        const disk = await this._workspaceAsset('legacy-images', projectId, 'DELETE');
+    async _deleteImageFromIndexedDB(projectId, kind = 'legacy-images') {
+        const disk = await this._workspaceAsset(kind, projectId, 'DELETE');
         await this.waitForDB();
         
         if (!this.db) {
-            return !!disk?.ok;
+            return disk?.ok === true || (kind === 'rich-images' && !globalThis.AnnoRecords?.active);
         }
         
         return new Promise((resolve) => {
             try {
                 const transaction = this.db.transaction([this.imageStoreName], 'readwrite');
                 const store = transaction.objectStore(this.imageStoreName);
-                const request = store.delete(projectId);
-                
-                request.onsuccess = () => resolve(true);
-                request.onerror = () => resolve(false);
+                store.delete(projectId);
+                transaction.oncomplete = () => resolve(kind !== 'rich-images' || !globalThis.AnnoRecords?.active || disk?.ok === true);
+                transaction.onerror = () => resolve(false);
+                transaction.onabort = () => resolve(false);
             } catch (e) {
                 resolve(false);
             }

@@ -19,6 +19,14 @@ class TauriBridge {
         }
     }
 
+    async saveDesktopExport(blob, filename) {
+        const data = new FormData();
+        data.append('file', blob, filename);
+        const response = await fetch('/api/runtime/exports', {method: 'POST', body: data});
+        if (!response.ok) throw new Error('无法写入导出目录');
+        return (await response.json()).id;
+    }
+
     _detectTauri() {
         return typeof window !== 'undefined' && 
                window.__TAURI_INTERNALS__ !== undefined;

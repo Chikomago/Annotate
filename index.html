@@ -9,34 +9,7 @@
     <link rel="icon" href="assets/icon.png" />
     <link href="assets/fonts/fonts.css" rel="stylesheet" />
     <link href="css/output.css" rel="stylesheet" />
-    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
-    <script id="tailwind-config">
-        tailwind.config = {
-            darkMode: "class",
-            theme: {
-                extend: {
-                    colors: {
-                        "primary": "#58b7ec",
-                        "background-light": "#f6f8fa",
-                        "background-dark": "#151b23",
-                        "surface-dark": "#242d39",
-                        "sidebar-dark": "#10151b",
-                        "border-dark": "#384453",
-                        "text-secondary": "#b6c0cc"
-                    },
-                    fontFamily: {
-                        "display": ["Inter", "sans-serif"]
-                    },
-                    borderRadius: {
-                        "DEFAULT": "0.25rem",
-                        "lg": "0.5rem",
-                        "xl": "0.75rem",
-                        "full": "9999px"
-                    },
-                },
-            },
-        }
-    </script>
+    <link href="css/local-tailwind.css?v=local-1" rel="stylesheet" />
     <style>
         #chrome-install-guide {
             position: fixed;
@@ -92,11 +65,11 @@
             animation: fadeIn 0.3s ease-out forwards;
         }
     </style>
-    <script src="js/theme-manager.js?v=window-theme-1"></script>
-    <link href="css/redesign.css?v=deep-edit-baseline-1" rel="stylesheet" />
+    <script src="js/theme-manager.js?v=production-finish-1"></script>
+    <link href="css/redesign.css?v=production-finish-1" rel="stylesheet" />
     <link href="css/plugins.css?v=ddas-width-1" rel="stylesheet" />
-    <link href="css/business-workspace.css?v=knowledge-page-1" rel="stylesheet" />
-    <link href="css/deep-canvas.css?v=editor-polish-1" rel="stylesheet" />
+    <link href="css/business-workspace.css?v=vault-v2-1" rel="stylesheet" />
+    <link href="css/deep-canvas.css?v=production-finish-1" rel="stylesheet" />
 </head>
 
 <body
@@ -201,10 +174,10 @@
     <!-- 主内容区域 -->
     <div class="window-workspace">
         <header class="window-toolbar" aria-label="窗口工具栏" data-tauri-drag-region>
-            <a href="#plugins" id="window-plugin-back" aria-label="返回插件列表" title="返回插件列表" hidden>
-                <span class="material-symbols-outlined" aria-hidden="true">arrow_back</span>
-            </a>
             <div class="window-toolbar-actions">
+                <button id="window-reload" type="button" aria-label="重新加载页面" title="重新加载页面">
+                    <span class="material-symbols-outlined" aria-hidden="true">refresh</span>
+                </button>
                 <button id="window-update" type="button" aria-label="关于 Anno" title="关于 Anno" aria-haspopup="dialog">
                     <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
                         <circle cx="12" cy="12" r="9"></circle>
@@ -229,7 +202,7 @@
     <dialog id="window-about" aria-labelledby="window-about-title">
         <h2 id="window-about-title">关于 Anno</h2>
         <dl>
-            <div><dt>版本</dt><dd><span>3.1.1</span><button id="window-update-history" type="button" aria-label="查看更新记录" title="查看更新记录"><span class="material-symbols-outlined" aria-hidden="true">history</span></button></dd></div>
+            <div><dt>版本</dt><dd><span>3.2.0</span><button id="window-update-history" type="button" aria-label="查看更新记录" title="查看更新记录"><span class="material-symbols-outlined" aria-hidden="true">history</span></button></dd></div>
             <div><dt>开发者</dt><dd>meiyu</dd></div>
         </dl>
         <label class="window-update-channel" for="window-update-mirror">
@@ -238,12 +211,14 @@
                 autocomplete="off" placeholder="GitHub 官方（默认）">
         </label>
         <p id="window-about-status" role="status" aria-live="polite" hidden></p>
-        <progress id="window-about-progress" aria-label="更新进度" hidden></progress>
+        <div class="window-update-progress-row">
+            <progress id="window-about-progress" aria-label="更新进度" hidden></progress>
+            <button id="window-about-cancel" type="button" aria-label="取消下载" title="取消下载" hidden><span class="material-symbols-outlined" aria-hidden="true">close</span></button>
+        </div>
         <form method="dialog">
             <button value="close" type="submit" autofocus>关闭</button>
             <button id="window-about-check" type="button">检查更新</button>
             <button id="window-about-install" type="button" hidden>安装更新</button>
-            <button id="window-about-cancel" type="button" hidden>取消下载</button>
             <button id="window-about-restart" type="button" hidden>重启应用</button>
         </form>
     </dialog>
@@ -293,39 +268,39 @@
     <script src="js/debug-logger.js"></script>
     <script src="js/performance-optimizer.js"></script>
     <script src="js/router.js"></script>
-    <script src="js/pages.js?v=deep-edit-baseline-1"></script>
+    <script src="js/pages.js?v=vault-v2-1"></script>
     <script src="js/sidebar.js?v=sidebar-tools-1"></script>
     <script src="js/workspace-storage.js?v=2"></script>
-    <script src="js/tauri-bridge.js?v=2"></script>
-    <script src="js/project-manager.js?v=deep-history-1"></script>
-    <script src="js/image-uploader.js"></script>
+    <script src="js/tauri-bridge.js?v=production-finish-1"></script>
+    <script src="js/project-manager.js?v=delivery-replace-1"></script>
+    <script src="js/image-uploader.js?v=full-image-progress-1"></script>
     <script src="js/canvas-manager.js"></script>
     <script src="js/rich-text-manager.js?v=editor-polish-1"></script>
     <script src="js/auto-save-manager.js"></script>
     <script src="js/data-serializer.js"></script>
     <script src="js/modal-dialog.js"></script>
-    <script src="js/deep-canvas-manager.js?v=deep-edit-baseline-1"></script>
+    <script src="js/deep-canvas-manager.js?v=production-default-name-1"></script>
     <script src="js/todos.js?v=shared-pickers-1"></script>
     <script src="js/workspace-form.js?v=picker-position-1"></script>
     <script src="js/anno-select.js?v=1"></script>
-    <script src="js/business-projects.js?v=project-controls-1"></script>
+    <script src="js/business-projects.js?v=vault-v2-1"></script>
     <script src="js/business-content.js?v=knowledge-page-1"></script>
     <script src="js/knowledge-documents.js?v=knowledge-page-1"></script>
-    <script src="js/resource-hub.js?v=shared-pickers-1"></script>
+    <script src="js/resource-hub.js?v=vault-v2-1"></script>
     <script src="js/sticky-notes.js?v=dock-motion-1"></script>
     <script src="js/plugins/host.js?v=4"></script>
     <script src="js/plugins/ddas-plus.js?v=width-1"></script>
     <script src="js/plugins/code-workbench.js?v=empty-workbench-1"></script>
-    <script src="js/app/project-persistence.js?v=deep-history-1"></script>
+    <script src="js/app/project-persistence.js?v=production-month-day-1"></script>
     <script src="js/app/statistics.js?v=1"></script>
-    <script src="js/app/annotation.js?v=1"></script>
+    <script src="js/app/annotation.js?v=task-name-edit-1"></script>
     <script src="js/app/annotation-text.js?v=1"></script>
-    <script src="js/app/annotation-export.js?v=1"></script>
-    <script src="js/app/annotation-images.js?v=2"></script>
-    <script src="js/app/settings.js?v=1"></script>
+    <script src="js/app/annotation-export.js?v=delivery-gallery-1"></script>
+    <script src="js/app/annotation-images.js?v=full-image-progress-1"></script>
+    <script src="js/app/settings.js?v=vault-v2-1"></script>
     <script src="js/app/hotkeys.js?v=deep-history-1"></script>
-    <script src="js/app.js?v=split-1"></script>
-    <script src="js/window-updates.js?v=desktop-regression-1"></script>
+    <script src="js/app.js?v=vault-v2-1"></script>
+    <script src="js/window-updates.js?v=production-finish-1"></script>
 </body>
 
 </html>

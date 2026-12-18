@@ -154,7 +154,7 @@ class App {
             'business-projects': () => BusinessProjects.view('list', this),
             'business-board': params => BusinessProjects.view('board', this, params),
             'business-detail': (params) => BusinessProjects.view('detail', this, params),
-            'resources': (params) => ResourceHub.view(params.tab),
+            'resources': (params) => ResourceHub.view(params.tab, this),
             'scripts': () => ResourceHub.view('scripts'),
             'knowledge': () => ResourceHub.view('knowledge'),
             'sticky-notes': () => StickyNotes.view(),
@@ -218,7 +218,7 @@ class App {
         // 优先使用ProjectManager
         if (this.projectManager) {
             const allProjects = this.projectManager.listProjects();
-            projects = allProjects.map(p => ({
+            projects = allProjects.filter(p => !p.annotationRemoved).map(p => ({
                 id: p.id,
                 name: p.name,
                 mode: p.mode || 'pim',
@@ -251,6 +251,12 @@ class App {
      */
     onPageChange(pageName, params) {
         TodoManager.stopClock();
+        ResourceHub.closeAccountPicker?.();
+        this.disposePasswordVault?.();
+        this.disposePasswordVault = null;
+        this.disposeDeliveryLibrary?.();
+        this.disposeDeliveryLibrary = null;
+        this.imageUploadProgressListener?.abort();
         this.homeAbortController?.abort();
         this.homeAbortController = pageName === 'home' ? new AbortController() : null;
         if (this.deepCanvasManager) {
@@ -312,6 +318,10 @@ class App {
                 TodoManager.bind(this);
                 break;
             case 'annotation':
+                if (this.projectManager?.loadProject(params?.id)?.annotationRemoved) {
+                    this.router.navigate('business-board', {tab: 'tasks'});
+                    break;
+                }
                 if (isDeep) this.initDeepCanvasPage(params);
                 else this.initAnnotationPage(params);
                 break;
@@ -402,8 +412,35 @@ for (const methods of [
 // 应用初始化
 document.addEventListener('DOMContentLoaded', async () => {
     await globalThis.AnnoRecords?.init();
+    await ResourceHub.initVaultStorage();
     app = new App();
     app.init();
+    ResourceHub.publishVaultCatalog();
+    ResourceHub.initVaultSession();
+
+    const reloadButton = document.getElementById('window-reload');
+    reloadButton?.addEventListener('click', async () => {
+        reloadButton.disabled = true;
+        try {
+            if (app.currentProjectId) {
+                if (app.isLoadingProject) {
+                    app.showSaveNotification('error', '任务正在加载，加载完后再刷新');
+                    return;
+                }
+                const saved = app.deepCanvasManager
+                    ? await app.deepCanvasManager.saveNow()
+                    : await app.performSave(app.currentProjectId);
+                if (!saved) throw new Error('Task save failed');
+                await globalThis.AnnoRecords?.flush('projects');
+            }
+            window.location.reload();
+        } catch (error) {
+            console.error(error);
+            app.showSaveNotification('error', '任务保存失败，请检查数据目录后再刷新');
+        } finally {
+            reloadButton.disabled = false;
+        }
+    });
 });
 
 // 导出App类

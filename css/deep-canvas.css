@@ -39,3 +39,5 @@
 :root[data-theme="light"] .workbench-tools .deep-tool.active{color:white}
 @media(max-width:767px){.workbench-topbar{align-items:flex-start;flex-direction:column;padding:12px 16px}.workbench-topbar-actions{justify-content:flex-start}}
 @media(max-width:700px){.create-project-options{grid-template-columns:1fr}.deep-header{align-items:flex-start;flex-direction:column}.deep-actions{width:100%;justify-content:flex-start}.deep-tool span:last-child:not(.material-symbols-outlined){display:none}}
+
+.deep-empty[role="button"] { pointer-events: auto; cursor: pointer; }

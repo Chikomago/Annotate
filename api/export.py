@@ -54,6 +54,15 @@ def export_to_word():
         result = export_service.export_to_word(data)
         
         if result.get('success'):
+            if data.get('desktopExport') is True:
+                from .runtime import allow_local_page_only, save_export_file
+                denied = allow_local_page_only()
+                if denied is not None:
+                    return denied
+                try:
+                    return jsonify(save_export_file(result['file_stream'], result['filename']))
+                except OSError:
+                    return jsonify(message='无法写入下载目录，请检查目录权限'), 500
             # 直接返回文件流，手动设置Content-Disposition以支持中文文件名
             from flask import Response
             from urllib.parse import quote
