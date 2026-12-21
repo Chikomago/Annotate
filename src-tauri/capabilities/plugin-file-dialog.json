@@ -1,0 +1,8 @@
+{
+  "identifier": "plugin-file-dialog",
+  "description": "Native file and directory selection for the local workspace.",
+  "local": false,
+  "remote": { "urls": ["http://127.0.0.1:45387/*"] },
+  "windows": ["main"],
+  "permissions": ["dialog:allow-open", "dialog:allow-save"]
+}

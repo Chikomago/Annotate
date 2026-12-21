@@ -28,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON((github.ref == 'refs/tags/v3.0.3' || github.ref == 'refs/tags/v3.0.4' || github.ref == 'refs/tags/v3.1.0' || github.ref == 'refs/tags/v3.1.1' || github.ref == 'refs/tags/v3.2.0' || (inputs.macos_release_tag != '' && github.event_name == 'workflow_dispatch')) &&
+        include: ${{ fromJSON((github.ref == 'refs/tags/v3.0.3' || github.ref == 'refs/tags/v3.0.4' || github.ref == 'refs/tags/v3.1.0' || github.ref == 'refs/tags/v3.1.1' || github.ref == 'refs/tags/v3.2.0' || github.ref == 'refs/tags/v3.2.1' || (inputs.macos_release_tag != '' && github.event_name == 'workflow_dispatch')) &&
           '[{"os":"macos-15","target":"aarch64-apple-darwin","artifact":"Annotate-macOS-ARM64"}]' ||
           '[{"os":"macos-15","target":"aarch64-apple-darwin","artifact":"Annotate-macOS-ARM64"},{"os":"windows-2022","target":"x86_64-pc-windows-msvc","artifact":"Annotate-Windows-x64-installer"}]') }}
     runs-on: ${{ matrix.os }}
@@ -65,7 +65,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
         run: tauri build --ci --target ${{ matrix.target }} --bundles app
       - name: Package macOS app
-        if: runner.os == 'macOS' && github.ref != 'refs/tags/v3.0.4' && github.ref != 'refs/tags/v3.1.0' && github.ref != 'refs/tags/v3.1.1' && github.ref != 'refs/tags/v3.2.0'
+        if: runner.os == 'macOS' && github.ref != 'refs/tags/v3.0.4' && github.ref != 'refs/tags/v3.1.0' && github.ref != 'refs/tags/v3.1.1' && github.ref != 'refs/tags/v3.2.0' && github.ref != 'refs/tags/v3.2.1'
         shell: bash
         run: |
           app="src-tauri/target/${{ matrix.target }}/release/bundle/macos/Anno.app"
@@ -169,7 +169,7 @@ jobs:
             gh api "repos/$GH_REPO/releases/generate-notes" -f tag_name="$RELEASE_TAG" --jq .body > "$notes"
           fi
           manifest_options=()
-          if [[ "$RELEASE_TAG" == "v3.0.3" || "$RELEASE_TAG" == "v3.0.4" || "$RELEASE_TAG" == "v3.1.0" || "$RELEASE_TAG" == "v3.1.1" || "$RELEASE_TAG" == "v3.2.0" ]]; then
+          if [[ "$RELEASE_TAG" == "v3.0.3" || "$RELEASE_TAG" == "v3.0.4" || "$RELEASE_TAG" == "v3.1.0" || "$RELEASE_TAG" == "v3.1.1" || "$RELEASE_TAG" == "v3.2.0" || "$RELEASE_TAG" == "v3.2.1" ]]; then
             manifest_options+=(--macos-only)
           fi
           python3 scripts/create-update-manifest.py dist "$GH_REPO" "$RELEASE_TAG" "$notes" "${manifest_options[@]}"

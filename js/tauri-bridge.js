@@ -96,7 +96,7 @@ class TauriBridge {
     async openDialog(options = {}) {
         if (!this._isTauri) return null;
         try {
-            return await window.__TAURI_INTERNALS__.invoke('plugin:dialog|open', options);
+            return await window.__TAURI_INTERNALS__.invoke('plugin:dialog|open', {options});
         } catch (e) {
             console.error('[TauriBridge] 打开对话框失败:', e);
             return null;
@@ -113,10 +113,7 @@ class TauriBridge {
         if (!this._isTauri) return null;
 
         try {
-            return await window.__TAURI_INTERNALS__.invoke('plugin:dialog|save', {
-                defaultPath,
-                filters
-            });
+            return await window.__TAURI_INTERNALS__.invoke('plugin:dialog|save', {options: {defaultPath, filters}});
         } catch (e) {
             console.error('[TauriBridge] 保存对话框失败:', e);
             return null;
@@ -222,3 +219,28 @@ class TauriBridge {
 
 // 创建全局实例
 const tauriBridge = new TauriBridge();
+
+// Both the script workbenches and the embedded DDAS interface use this bridge.
+if (tauriBridge.isTauri) {
+    window.__annoNativePickPath = async (kind, suggestedName) => {
+        const modes = {
+            directory: {title:'选择文件夹', directory:true},
+            'script-input': {title:'选择输入文件'},
+            image_sources: {title:'选择图片', multiple:true, filters:[{name:'图片', extensions:['png','jpg','jpeg','gif']}]},
+            excel: {title:'选择配置文件', filters:[{name:'Excel', extensions:['xlsx']}]},
+            browser: {title:'选择 Chrome', filters:[{name:'应用程序', extensions:[/Mac/.test(navigator.platform) ? 'app' : 'exe']}]}
+        };
+        if (kind === 'script-output') {
+            return await tauriBridge.invoke('plugin:dialog|save', {
+                options: {title:'选择输出文件', defaultPath:suggestedName || undefined}
+            }) || '';
+        }
+        if (!Object.prototype.hasOwnProperty.call(modes, kind)) throw new Error('不支持此文件选择类型');
+        const selected = await tauriBridge.invoke('plugin:dialog|open', {options:modes[kind]});
+        if (kind === 'image_sources') return selected || [];
+        if (kind === 'browser' && typeof selected === 'string' && /\.app$/i.test(selected)) {
+            return selected + '/Contents/MacOS/Google Chrome';
+        }
+        return selected || '';
+    };
+}
