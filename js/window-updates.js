@@ -2,11 +2,10 @@
     const button = document.getElementById('window-update');
     if (!button) return;
 
-    const checkedKey = 'annoUpdateCheckedDay';
     const versionKey = 'annoAvailableVersion';
-    const reminderKey = 'annoUpdateReminderVersion';
     const mirrorKey = 'annoUpdateMirror';
     const retryInterval = 15 * 60 * 1000;
+    const startupRetryDelay = 15000;
     const storage = {
         get(key) {
             try { return localStorage.getItem(key); } catch (_) { return null; }
@@ -14,10 +13,6 @@
         set(key, value) {
             try { localStorage.setItem(key, value); } catch (_) { /* Storage is optional. */ }
         },
-    };
-    const today = () => {
-        const now = new Date();
-        return [now.getFullYear(), now.getMonth() + 1, now.getDate()].join('-');
     };
     const about = document.getElementById('window-about');
     const reminder = document.getElementById('window-update-reminder');
@@ -33,10 +28,11 @@
     const mirror = document.getElementById('window-update-mirror');
     mirror.value = storage.get(mirrorKey) || '';
     const dot = button.querySelector('[data-update-dot]');
-    let checkedDay = storage.get(checkedKey);
+    let remindedVersion = '';
     let rememberedVersion = storage.get(versionKey);
     let lastAttempt = 0;
     let busy = false;
+    let startupRetryScheduled = false;
 
     const report = message => {
         status.textContent = message;
@@ -92,8 +88,7 @@
     };
 
     const check = async (manual = false) => {
-        const day = today();
-        if (busy || !restartButton.hidden || (!manual && (document.hidden || checkedDay === day || Date.now() - lastAttempt < retryInterval))) return;
+        if (busy || !restartButton.hidden || (!manual && (Date.now() - lastAttempt < retryInterval))) return;
         setBusy(true);
         lastAttempt = Date.now();
         installButton.hidden = true;
@@ -103,13 +98,14 @@
             const {available, installAvailable} = await request('status');
             if (!available) {
                 showVersion('');
-                checkedDay = day;
                 report('当前版本未连接更新服务。');
+                if (!manual && !startupRetryScheduled) {
+                    startupRetryScheduled = true;
+                    setTimeout(() => { lastAttempt = 0; void check(); }, startupRetryDelay);
+                }
                 return;
             }
             const {version, notes} = await request('check');
-            checkedDay = day;
-            storage.set(checkedKey, day);
             showVersion(version);
             if (!version) {
                 report('已是最新版本。');
@@ -119,12 +115,16 @@
             report(installButton.hidden
                 ? `发现新版本 ${version}。请在发布版中安装。`
                 : `发现新版本 ${version}。安装前请先保存正在编辑的内容。`);
-            if (manual || storage.get(reminderKey) !== version) {
+            if (manual || remindedVersion !== version) {
                 showReminder(version, notes, installAvailable !== false);
-                storage.set(reminderKey, version);
+                remindedVersion = version;
             }
         } catch (error) {
             report(`检查更新失败：${error.message}`);
+            if (!manual && !startupRetryScheduled) {
+                startupRetryScheduled = true;
+                setTimeout(() => { lastAttempt = 0; void check(); }, startupRetryDelay);
+            }
         } finally {
             setBusy(false);
         }
@@ -205,9 +205,8 @@
     mirror.addEventListener('change', () => {
         mirror.value = mirror.value.trim();
         storage.set(mirrorKey, mirror.value);
-        checkedDay = '';
         lastAttempt = 0;
-        storage.set(checkedKey, '');
+        remindedVersion = '';
         showVersion('');
         report('');
         installButton.hidden = true;
